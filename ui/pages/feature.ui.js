@@ -40,7 +40,7 @@ module.exports = {
               {
                 type: 'ActionCard',
                 id: 'credit-entry',
-                props: { icon: 'award', title: '学分进度', tone: 'signal' },
+                props: { icon: 'award', title: '学分与已修', tone: 'signal' },
                 events: { tap: { action: 'openFeature', data: { sub: 'credit' } } }
               }
             ]

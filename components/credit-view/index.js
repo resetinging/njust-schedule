@@ -10,10 +10,12 @@
 const api = require('../../utils/api')
 const storage = require('../../utils/storage')
 const creditUtil = require('../../utils/credit')
+const courseSelection = require('../../utils/course-selection')
 const analytics = require('../../utils/analytics')
 
 const PROGRAMME_CACHE = 'cached_programme'
 const GRADES_CACHE = 'cached_grades'
+const COURSE_CATEGORY_CACHE = 'cached_course_categories'
 
 Component({
   options: { styleIsolation: 'apply-shared' },
@@ -23,8 +25,11 @@ Component({
     loading: true,
     refreshing: false,
     empty: false,
+    hasPlan: false,
+    hasCompleted: false,
     errorMsg: '',
     updated: '',
+    viewMode: 'plan',
     expanded: false,
     expandedCurrent: false,
     expandedUpcoming: false,
@@ -37,6 +42,16 @@ Component({
       remainingCount: 0,
       alternativesCount: 0, alternativesCredits: 0,
       unplannedCount: 0, unplannedCredits: 0
+    },
+    completed: {
+      groups: [],
+      overview: {
+        earnedCredits: 0, courseCount: 0, passedCount: 0, totalCredits: 0,
+        failedCount: 0, generalCredits: 0, generalPassedCount: 0,
+        generalCourseCount: 0, generalTotalCredits: 0, generalFailedCount: 0,
+        classifiedCount: 0, unclassifiedCount: 0, categoryCount: 0
+      },
+      catalogLoaded: false
     }
   },
 
@@ -44,7 +59,10 @@ Component({
     attached() {
       this.loadCached()
       if (storage.isLoggedIn() && this.data.empty) this.loadFromServer(true)
-      if (storage.isLoggedIn()) this._ensureGrades().then(ok => { if (ok) this.loadCached() })
+      if (storage.isLoggedIn()) {
+        Promise.all([this._ensureGrades(), this._ensureCourseCategories()])
+          .then(() => this.loadCached())
+      }
     },
     detached() {
       analytics.disconnectSlots(this)
@@ -60,8 +78,10 @@ Component({
       ])
       this.loadCached()
       if (!storage.isLoggedIn()) return
-      if (this.data.empty || !this.data.view.planCount) await this.loadFromServer(true)
-      if (await this._ensureGrades()) this.loadCached()
+      const tasks = [this._ensureGrades(), this._ensureCourseCategories()]
+      if (!this.data.hasPlan || this.data.errorMsg) tasks.push(this.loadFromServer(true))
+      await Promise.all(tasks)
+      this.loadCached()
     },
 
     /** 成绩缓存缺失/强制时补拉一次(与成绩页共用 cached_grades, 数据结构一致) */
@@ -80,20 +100,41 @@ Component({
       return false
     },
 
+    async _ensureCourseCategories(force) {
+      if (!force) {
+        const cached = storage.getCached(COURSE_CATEGORY_CACHE)
+        if (cached && cached.version && cached.by_code) return false
+      }
+      try {
+        const r = await api.getCourseCategories()
+        if (r && r.success) {
+          storage.setCached(COURSE_CATEGORY_CACHE, r)
+          return true
+        }
+      } catch (_e) { /* 分类失败时回退到课程性质分组 */ }
+      return false
+    },
+
     /** 本地缓存渲染(打开即显示) */
     loadCached() {
       const cached = storage.getCached(PROGRAMME_CACHE) || {}
       const grades = (storage.getCached(GRADES_CACHE) || {}).grades || []
       const courses = cached.courses || []
-      if (!courses.length) {
-        this.setData({ loading: false, empty: true, errorMsg: '' })
+      const catalog = storage.getCached(COURSE_CATEGORY_CACHE) || null
+      const completed = courseSelection.buildCourseSelectionSummary(grades, catalog)
+      if (!courses.length && !grades.length) {
+        this.setData({
+          loading: false, empty: true, hasPlan: false, hasCompleted: false,
+          errorMsg: '', completed
+        })
         return
       }
       const view = creditUtil.computeCredit(courses, grades, storage.getSemester())
+      const viewMode = this.data.viewMode === 'completed' || !courses.length
+        ? 'completed' : 'plan'
       this.setData({
-        loading: false,
-        empty: false,
-        view,
+        loading: false, empty: false, hasPlan: courses.length > 0,
+        hasCompleted: grades.length > 0, viewMode, view, completed,
         updated: cached.fetched_at ? this._fmtTime(cached.fetched_at) : ''
       })
     },
@@ -143,7 +184,7 @@ Component({
         }
       } catch (e) { /* 成绩刷新失败不阻断已有进度展示 */ }
       await this.loadFromServer(true)
-      await this._ensureGrades(true)
+      await Promise.all([this._ensureGrades(true), this._ensureCourseCategories(true)])
       this.loadCached()
       this.setData({ refreshing: false })
       const notice = notices.find(Boolean)
@@ -160,6 +201,13 @@ Component({
 
     onToggleUpcoming() {
       this.setData({ expandedUpcoming: !this.data.expandedUpcoming })
+    },
+
+    onSwitchView(e) {
+      const mode = String((e.currentTarget || {}).dataset && e.currentTarget.dataset.mode || 'plan')
+      if (mode === 'completed' && !this.data.hasCompleted) return
+      if (mode === 'plan' && !this.data.hasPlan) return
+      this.setData({ viewMode: mode })
     },
 
     _fmtTime(ts) {

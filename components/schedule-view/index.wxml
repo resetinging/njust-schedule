@@ -179,11 +179,18 @@
         <text class="label">类型</text>
         <text class="m-value">{{detailCourse.course_type || detailCourse.type}}</text>
       </view>
+      <view class="modal-row modal-row-note" wx:if="{{detailCourse._noteText}}">
+        <text class="label">备注</text>
+        <text class="m-value note-value">{{detailCourse._noteText}}</text>
+      </view>
       <!-- 自定义课程: 编辑 / 删除 -->
       <view class="modal-actions" wx:if="{{detailCourse._custom}}">
         <t-button t-class="u-btn u-btn-outline" theme="primary" variant="outline" bind:tap="onEditCustom">编辑</t-button>
         <t-button t-class="u-btn u-btn-danger" theme="danger" variant="light"
                   data-cid="{{detailCourse._cid}}" bind:tap="onDeleteCustom">删除</t-button>
+      </view>
+      <view class="modal-actions" wx:elif="{{detailCourse._remote}}">
+        <t-button t-class="u-btn u-btn-outline" theme="primary" variant="outline" bind:tap="onEditCustom">编辑显示与备注</t-button>
       </view>
       <t-button t-class="u-btn u-btn-primary" style="margin-top:24rpx;width:100%;"
                 theme="primary" block bind:tap="closeDetail">关闭</t-button>
@@ -250,6 +257,22 @@
             <view class="cu-pick">{{weekOptions[formWeekEndIdx]}}</view>
           </ui-picker>
         </view>
+      </view>
+      <view class="cu-field">
+        <text class="cu-label">备注</text>
+        <t-textarea t-class="cu-textarea" value="{{formNote}}" maxlength="500"
+                    placeholder="选填" bind:change="onFormNote" />
+      </view>
+      <view class="cu-field">
+        <text class="cu-label">备注范围</text>
+        <ui-picker range="{{noteScopeOptions}}" value="{{formNoteScopeIdx}}" title="选择备注范围"
+                   bind:change="onFormNoteScope" bind:visiblechange="onPickerVisibleChange">
+          <view class="cu-pick">{{noteScopeOptions[formNoteScopeIdx]}} <view class="cu-arrow"><icon name="next" size="24" color="#6B7684" /></view></view>
+        </ui-picker>
+      </view>
+
+      <view class="cu-reset tap" wx:if="{{formMode === 'override'}}" bindtap="onResetRemoteOverride">
+        恢复教务显示
       </view>
 
       <view class="modal-actions">

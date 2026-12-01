@@ -14,14 +14,4 @@ function getCampusService(id) {
   return request('GET', '/api/campus-services/' + encodeURIComponent(id || ''))
 }
 
-function submitCampusServiceLead(id, options) {
-  const value = options || {}
-  return request('POST', '/api/campus-services/' + encodeURIComponent(id || '') + '/leads', {
-    contact_type: value.contactType || '',
-    contact: value.contact || '',
-    note: value.note || '',
-    consent: value.consent === true
-  }, { force: true })
-}
-
-module.exports = { listCampusServices, getCampusService, submitCampusServiceLead }
+module.exports = { listCampusServices, getCampusService }

@@ -115,6 +115,18 @@
       </view>
     </view>
 
+    <view class="profile-section-label">课表</view>
+    <view class="list-group">
+      <view class="act-row tap" bindtap="onOpenExportCalendar">
+        <view class="menu-ico"><icon name="calendar" size="26" color="#3157D5" /></view>
+        <view class="menu-copy">
+          <text class="act-title">导出到日历</text>
+          <text class="act-sub">生成 ICS，可导入系统日历</text>
+        </view>
+        <view class="act-arrow"><icon name="next" size="22" color="#9AA4B0" /></view>
+      </view>
+    </view>
+
     <!-- 帮助与反馈(弹窗实现都在本组件内, 入口必须放在同一页, 否则会先跳页再弹窗) -->
     <view class="profile-section-label">帮助与反馈</view>
     <view class="list-group">
@@ -347,6 +359,45 @@
           <text class="act-plus">{{item.quota > 0 ? '＋1' : '开启'}}</text>
         </view>
       </view>
+    </view>
+  </t-popup>
+
+  <t-popup t-class="settings-popup" visible="{{showExportCalendar}}" placement="bottom"
+           duration="{{280}}" close-on-overlay-click
+           bind:visible-change="onExportCalendarVisibleChange">
+    <view class="export-sheet">
+      <view class="export-head">
+        <view class="export-head-main">
+          <text class="export-title">导出到日历</text>
+          <text class="export-sub">{{semester || '当前学期'}} · {{firstWeekDate || '未校准开学日期'}}</text>
+        </view>
+        <view class="export-close tap" bindtap="onCloseExportCalendar">
+          <icon name="close" size="28" color="#6B7684" />
+        </view>
+      </view>
+      <view class="export-options">
+        <view class="export-option tap" data-key="exportIncludeCourses" bindtap="onToggleExportPart">
+          <text>教务课程与自定义课程</text>
+          <text class="export-check {{exportIncludeCourses ? 'on' : ''}}">{{exportIncludeCourses ? '✓' : ''}}</text>
+        </view>
+        <view class="export-option tap" data-key="exportIncludeAudit" bindtap="onToggleExportPart">
+          <text>收藏的蹭课</text>
+          <text class="export-check {{exportIncludeAudit ? 'on' : ''}}">{{exportIncludeAudit ? '✓' : ''}}</text>
+        </view>
+        <view class="export-option tap" data-key="exportIncludeExams" bindtap="onToggleExportPart">
+          <text>考试安排</text>
+          <text class="export-check {{exportIncludeExams ? 'on' : ''}}">{{exportIncludeExams ? '✓' : ''}}</text>
+        </view>
+        <picker mode="selector" range="{{exportAlarmOptions}}" value="{{exportAlarmIndex}}"
+                bindchange="onExportAlarmChange">
+          <view class="export-option export-picker">
+            <text>提醒</text>
+            <text class="export-picker-value">{{exportAlarmOptions[exportAlarmIndex]}} ›</text>
+          </view>
+        </picker>
+      </view>
+      <t-button t-class="btn-primary export-submit" theme="primary" block loading="{{exportRunning}}"
+                bind:tap="onExportCalendar">{{exportRunning ? '正在生成…' : '生成并分享'}}</t-button>
     </view>
   </t-popup>
 

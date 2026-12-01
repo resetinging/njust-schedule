@@ -62,7 +62,7 @@
               <view class="feature-icon"><icon name="award" size="34" color="#6C63B8" /></view>
               <view class="feature-arrow"><icon name="next" size="22" color="#9AA4B0" /></view>
             </view>
-            <text class="feature-tile-name">学分进度</text>
+            <text class="feature-tile-name">学分与已修</text>
           </view>
         </view>
 

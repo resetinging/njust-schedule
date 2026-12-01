@@ -58,12 +58,24 @@ function deferred() {
   // ---------------- 装载 api 桩件 + 组件 ----------------
   const api = require(path.join(ROOT, 'utils', 'api'))
   const calls = []
+  const roomCalls = []
   let nextDeferred = null
   api.getFreeClassrooms = (params) => {
     calls.push(params)
     const d = nextDeferred
     nextDeferred = null
     return d ? d.promise : Promise.resolve(null)
+  }
+  api.getClassroomSchedule = (params) => {
+    roomCalls.push(params)
+    return Promise.resolve({
+      success: true,
+      pending: false,
+      entries: [{
+        room: params.room, name: '高等数学', teacher: '张三', weeks: '1-16周',
+        classes: ['9241019601'], day: 1, start: 1, end: 2
+      }]
+    })
   }
   require(path.join(ROOT, 'components', 'freeclass-view', 'index.js'))
 
@@ -362,6 +374,25 @@ function deferred() {
     assert.deepStrictEqual(iv.chips, ['A101', 'B201', 'C203', 'A312'], JSON.stringify(g6))
     assert.deepStrictEqual(dq.chips, ['7', '101'], JSON.stringify(g6))
     assert.strictEqual(g6[g6.length - 1].prefix, '体育中心健美操房', JSON.stringify(g6.map(x => x.label)))
+  })
+
+  const roomInst = makeInstance()
+  roomInst.setData({
+    result: { campus: '孝陵卫', week: 3 },
+    roomPanelRoom: 'Ⅰ教学楼-A101',
+    roomPanelBuilding: 'Ⅰ教学楼',
+    roomPanelWeek: 3,
+    roomPanelWeekIndex: 2
+  })
+  await roomInst.loadRoomSchedule()
+  check('点击空教室可读取整周教室课表', () => {
+    assert.strictEqual(roomCalls.length, 1)
+    assert.strictEqual(roomCalls[0].building, 'Ⅰ教学楼')
+    assert.strictEqual(roomCalls[0].room, 'Ⅰ教学楼-A101')
+    assert.strictEqual(roomCalls[0].jc1, 1)
+    assert.strictEqual(roomCalls[0].jc2, 13)
+    assert.strictEqual(roomInst.data.roomPanelCourses.length, 1)
+    assert.strictEqual(roomInst.data.roomPanelCourses[0].name, '高等数学')
   })
 
   console.log('\n' + '='.repeat(52))

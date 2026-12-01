@@ -57,7 +57,12 @@ function floorMeta(chip) {
 function decorateGroup(group) {
   const byKey = {}
   const floors = []
-  ;(group.chips || []).forEach(chip => {
+  const pairs = (group.chips || []).map((chip, index) => ({
+    chip,
+    room: (group.rooms || [])[index] || chip
+  }))
+  pairs.forEach(pair => {
+    const chip = pair.chip
     const meta = floorMeta(chip)
     if (!byKey[meta.key]) {
       const floor = {
@@ -65,13 +70,15 @@ function decorateGroup(group) {
         label: meta.label,
         rank: meta.rank,
         count: 0,
-        chips: []
+        chips: [],
+        items: []
       }
       byKey[meta.key] = floor
       floors.push(floor)
     }
     byKey[meta.key].count++
     byKey[meta.key].chips.push(chip)
+    byKey[meta.key].items.push(pair)
   })
   floors.sort((a, b) => a.rank - b.rank)
   const showFloorNav = floors.length > 1 && group.rooms.length > FLOOR_NAV_MIN_ROOMS
@@ -80,6 +87,7 @@ function decorateGroup(group) {
     showFloorNav,
     activeFloorIndex: 0,
     visibleChips: showFloorNav ? floors[0].chips : group.chips,
+    visibleItems: showFloorNav ? floors[0].items : pairs,
     expanded: showFloorNav,
     overflow: !showFloorNav && group.rooms.length >= COLLAPSE_FALLBACK_MIN
   })
@@ -118,6 +126,17 @@ Component({
     // 结果: 按教学楼分组
     result: null,          // {summary, count}
     groups: []
+    ,
+    roomPanelVisible: false,
+    roomPanelLoading: false,
+    roomPanelPending: false,
+    roomPanelError: '',
+    roomPanelRoom: '',
+    roomPanelBuilding: '',
+    roomPanelWeek: 1,
+    roomPanelWeekIndex: 0,
+    roomWeekOptions: Array.from({ length: 30 }, (_, i) => '第' + (i + 1) + '周'),
+    roomPanelCourses: []
   },
 
   lifetimes: {
@@ -214,7 +233,9 @@ Component({
       result: {
         summary: [res.campus, res.weekday_name, '第' + res.week + '周', res.time_text]
           .join(' · '),
-        count
+        count,
+        campus: res.campus,
+        week: res.week
       }
     }, () => this._markOverflow())
   },
@@ -267,9 +288,100 @@ Component({
     if (!g || !floor) return
     groups[gi] = Object.assign({}, g, {
       activeFloorIndex: fi,
-      visibleChips: floor.chips
+      visibleChips: floor.chips,
+      visibleItems: floor.items
     })
     this.setData({ groups })
+  },
+
+  onRoomTap(e) {
+    const room = String(e.currentTarget.dataset.room || '')
+    const building = String(e.currentTarget.dataset.building || '')
+    if (!room) return
+    const week = Number(this.data.result && this.data.result.week || 1)
+    this.setData({
+      roomPanelVisible: true,
+      roomPanelRoom: room,
+      roomPanelBuilding: building,
+      roomPanelWeek: week,
+      roomPanelWeekIndex: Math.max(0, Math.min(29, week - 1)),
+      roomPanelCourses: [],
+      roomPanelError: '',
+      roomPanelPending: false
+    })
+    this.loadRoomSchedule()
+  },
+
+  onRoomPanelVisibleChange(e) {
+    if (!(e.detail && e.detail.visible)) {
+      this.setData({ roomPanelVisible: false, roomPanelCourses: [], roomPanelError: '' })
+    }
+  },
+
+  onCloseRoomPanel() {
+    this.setData({ roomPanelVisible: false, roomPanelCourses: [], roomPanelError: '' })
+  },
+
+  onRoomWeekChange(e) {
+    const index = Number(e.detail.value)
+    this.setData({ roomPanelWeekIndex: index, roomPanelWeek: index + 1 })
+    this.loadRoomSchedule()
+  },
+
+  onRefreshRoomSchedule() {
+    this.loadRoomSchedule(true)
+  },
+
+  loadRoomSchedule(force) {
+    const d = this.data
+    if (!d.roomPanelRoom) return Promise.resolve()
+    const seq = (this._roomSeq = (this._roomSeq || 0) + 1)
+    this.setData({ roomPanelLoading: !force, roomPanelError: '', roomPanelPending: false })
+    return api.getClassroomSchedule({
+      campus: d.result && d.result.campus || d.campusList[d.campusIndex],
+      semester: storage.getSemester() || '',
+      building: d.roomPanelBuilding,
+      room: d.roomPanelRoom,
+      week: d.roomPanelWeek,
+      jc1: 1,
+      jc2: 13
+    }).then(res => {
+      if (seq !== this._roomSeq) return
+      if (!res || !res.success) {
+        this.setData({
+          roomPanelLoading: false,
+          roomPanelError: (res && res.message) || '教室课表加载失败'
+        })
+        return
+      }
+      if (res.pending) {
+        this.setData({
+          roomPanelLoading: false,
+          roomPanelPending: true,
+          roomPanelCourses: []
+        })
+        return
+      }
+      const courses = (res.entries || []).map(item => ({
+        name: item.name || '课程',
+        teacher: item.teacher || '',
+        classroom: item.room || d.roomPanelRoom,
+        day: Number(item.day || 0),
+        start: Number(item.start || 1),
+        end: Number(item.end || 1),
+        weeks: item.weeks || '1-20',
+        week_type: 0,
+        course_type: (item.classes || []).join('、')
+      }))
+      this.setData({
+        roomPanelLoading: false,
+        roomPanelPending: false,
+        roomPanelCourses: courses
+      })
+    }).catch(() => {
+      if (seq !== this._roomSeq) return
+      this.setData({ roomPanelLoading: false, roomPanelError: '教室课表加载失败' })
+    })
   },
 
   /** 按当前筛选查询空闲教室(优先本地缓存, 后台静默刷新) */

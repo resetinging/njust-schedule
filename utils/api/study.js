@@ -38,7 +38,12 @@ function getGeneralEducationSyllabus(courseCode, semester) {
   return request('GET', '/api/general-education-syllabus', params)
 }
 
+/** 通识选修课程分类目录（后端内置版本化快照） */
+function getCourseCategories() {
+  return request('GET', '/api/course-categories')
+}
+
 module.exports = {
   getCalendar, refreshCalendar, getProgramme, refreshProgramme,
-  getGeneralEducationCourses, getGeneralEducationSyllabus
+  getGeneralEducationCourses, getGeneralEducationSyllabus, getCourseCategories
 }

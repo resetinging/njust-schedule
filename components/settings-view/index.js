@@ -14,6 +14,9 @@ const font = require('../../utils/font')
 const analytics = require('../../utils/analytics')
 const gpaUtil = require('../../utils/gpa')
 const creditUtil = require('../../utils/credit')
+const icsUtil = require('../../utils/ics')
+const auditCourseUtil = require('../../utils/audit-course')
+const scheduleCustomization = require('../../utils/schedule-customization')
 const { getDefaultFirstWeekDate } = require('../../utils/date')
 const changelog = require('../../utils/changelog')
 // 版本号与内置更新记录同源, 避免设置页硬编码版本再次漂移
@@ -75,6 +78,16 @@ Component({
     subHasQuota: false,
     showSubscriptions: false,
 
+    // 导出到日历
+    showExportCalendar: false,
+    exportIncludeCourses: true,
+    exportIncludeAudit: true,
+    exportIncludeExams: true,
+    exportAlarmIndex: 2,
+    exportAlarmOptions: ['不提醒', '提前10分钟', '提前15分钟', '提前30分钟'],
+    exportAlarmValues: [0, 10, 15, 30],
+    exportRunning: false,
+
     // 问题反馈弹窗(不另开页面)
     showFeedback: false,
     fbType: 'suggest',     // suggest 功能建议 | bug 问题/Bug | other 其他
@@ -126,7 +139,7 @@ Component({
   },
 
   observers: {
-    'showFeedback, showMyFeedback, showLinks, showSubscriptions, showAppreciate'() {
+    'showFeedback, showMyFeedback, showLinks, showSubscriptions, showAppreciate, showExportCalendar'() {
       this._syncPopupState()
     }
   },
@@ -135,7 +148,8 @@ Component({
     /** 弹层开关唯一真值来源：任一弹层可见即通知主页面隐藏浮动 TabBar */
     _syncPopupState() {
       const open = !!(this.data.showFeedback || this.data.showMyFeedback ||
-        this.data.showLinks || this.data.showSubscriptions || this.data.showAppreciate)
+        this.data.showLinks || this.data.showSubscriptions || this.data.showAppreciate ||
+        this.data.showExportCalendar)
       if (open === this._popupOpen) return
       this._popupOpen = open
       this.triggerEvent('popupstate', { open })
@@ -919,6 +933,127 @@ Component({
           if (res.confirm) wx.setClipboardData({ data: ds.url })
         },
       })
+    },
+
+    onOpenExportCalendar() {
+      if (!this.data.isLoggedIn) {
+        wx.showToast({ title: '请先登录', icon: 'none' })
+        return
+      }
+      if (!this.data.firstWeekDate) {
+        wx.showToast({ title: '请先校准第一周日期', icon: 'none' })
+        return
+      }
+      this.setData({ showExportCalendar: true })
+    },
+
+    onExportCalendarVisibleChange(e) {
+      if (!(e.detail && e.detail.visible) && !this.data.exportRunning) {
+        this.setData({ showExportCalendar: false })
+      }
+    },
+
+    onCloseExportCalendar() {
+      if (this.data.exportRunning) return
+      this.setData({ showExportCalendar: false })
+    },
+
+    onToggleExportPart(e) {
+      const key = String(e.currentTarget.dataset.key || '')
+      if (!key) return
+      this.setData({ [key]: !this.data[key] })
+    },
+
+    onExportAlarmChange(e) {
+      this.setData({ exportAlarmIndex: Number(e.detail.value) })
+    },
+
+    _buildCalendarExport() {
+      const semester = storage.getSemester() || this.data.semester || ''
+      const sid = storage.getStudentId() || ''
+      if (!semester) throw new Error('请先选择学期')
+      const firstWeekDate = this.data.firstWeekDate
+      if (!firstWeekDate) throw new Error('请先校准第一周日期')
+
+      const serverCourses = storage.getCached('cached_courses_' + semester) || []
+      const customization = storage.getCached('schedule_customizations_' + sid + '_' + semester) || {}
+      const ownCourses = scheduleCustomization.mergeScheduleCourses(
+        serverCourses,
+        customization.custom_courses || [],
+        customization.overrides || {},
+        1
+      )
+      const courses = this.data.exportIncludeCourses ? ownCourses.slice() : []
+      if (this.data.exportIncludeAudit) {
+        const favorites = storage.getCached('audit_favorites_' + sid + '_' + semester) || []
+        favorites.forEach(favorite => {
+          auditCourseUtil.flattenFavorite(favorite).forEach(course => courses.push(course))
+        })
+      }
+      const alarmMinutes = this.data.exportAlarmValues[this.data.exportAlarmIndex] || 0
+      const events = icsUtil.buildCourseEvents(courses, firstWeekDate, { alarmMinutes })
+      if (this.data.exportIncludeExams) {
+        const exams = storage.getCached('cached_exams_' + semester) || []
+        events.push.apply(events, icsUtil.buildExamEvents(exams, { alarmMinutes }))
+      }
+      if (!events.length) throw new Error('没有可导出的日程')
+      return {
+        semester,
+        content: icsUtil.buildICS(events),
+        fileName: 'NJUST-' + semester + '.ics',
+        count: events.length
+      }
+    },
+
+    async onExportCalendar() {
+      if (this.data.exportRunning) return
+      this.setData({ exportRunning: true })
+      try {
+        const exported = this._buildCalendarExport()
+        const filePath = wx.env.USER_DATA_PATH + '/' + exported.fileName
+        const fs = wx.getFileSystemManager()
+        await new Promise((resolve, reject) => {
+          fs.writeFile({
+            filePath,
+            data: exported.content,
+            encoding: 'utf8',
+            success: resolve,
+            fail: reject
+          })
+        })
+        let shared = false
+        if (typeof wx.shareFileMessage === 'function') {
+          try {
+            await new Promise((resolve, reject) => {
+              wx.shareFileMessage({
+                filePath,
+                fileName: exported.fileName,
+                success: resolve,
+                fail: reject
+              })
+            })
+            shared = true
+          } catch (shareError) {
+            if (/cancel/i.test(String(shareError && shareError.errMsg || ''))) {
+              this.setData({ showExportCalendar: false })
+              return
+            }
+          }
+        }
+        if (!shared) {
+          await new Promise(resolve => wx.setClipboardData({
+            data: exported.content,
+            complete: resolve
+          }))
+          wx.showToast({ title: '日历内容已复制', icon: 'none' })
+        }
+        this.setData({ showExportCalendar: false })
+        wx.showToast({ title: '已生成 ' + exported.count + ' 条日程', icon: 'success' })
+      } catch (e) {
+        wx.showToast({ title: e.message || '导出失败', icon: 'none' })
+      } finally {
+        this.setData({ exportRunning: false })
+      }
     },
 
     /** 打开问题反馈弹窗 */

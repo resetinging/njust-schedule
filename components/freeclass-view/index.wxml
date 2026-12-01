@@ -101,8 +101,10 @@
           </view>
           <view class="group-chips {{grp.expanded ? '' : 'is-collapsed'}}">
             <view class="chips-inner">
-              <view class="room-chip {{roomIndex % 4 === 3 ? 'room-chip-end' : ''}}"
-                    wx:for="{{grp.visibleChips}}" wx:for-index="roomIndex" wx:key="*this">{{item}}</view>
+              <view class="room-chip tap {{roomIndex % 4 === 3 ? 'room-chip-end' : ''}}"
+                    wx:for="{{grp.visibleItems}}" wx:for-item="roomItem" wx:for-index="roomIndex" wx:key="room"
+                    data-room="{{roomItem.room}}" data-building="{{grp.label}}"
+                    bindtap="onRoomTap" aria-label="查看 {{roomItem.room}} 整周课表">{{roomItem.chip}}</view>
             </view>
           </view>
           <view class="group-toggle tap" wx:if="{{!grp.showFloorNav && grp.overflow}}" data-index="{{groupIndex}}" bindtap="onToggleGroup">
@@ -141,5 +143,42 @@
 
   </view>
   </scroll-view>
+
+  <t-popup t-class="room-schedule-popup" visible="{{roomPanelVisible}}" placement="bottom"
+           close-on-overlay-click duration="{{280}}"
+           bind:visible-change="onRoomPanelVisibleChange">
+    <view class="room-schedule-sheet">
+      <view class="room-schedule-head">
+        <view class="room-schedule-title-wrap">
+          <text class="room-schedule-title">{{roomPanelRoom}}</text>
+          <text class="room-schedule-sub">{{roomPanelBuilding || '教室课表'}}</text>
+        </view>
+        <ui-picker class="room-week-picker" range="{{roomWeekOptions}}" value="{{roomPanelWeekIndex}}"
+                   title="选择周次" bind:change="onRoomWeekChange">
+          <view class="room-week-chip tap">{{roomWeekOptions[roomPanelWeekIndex]}} ▾</view>
+        </ui-picker>
+        <view class="room-schedule-close tap" bindtap="onCloseRoomPanel">
+          <icon name="close" size="28" color="#6B7684" />
+        </view>
+      </view>
+
+      <view class="room-schedule-loading" wx:if="{{roomPanelLoading}}">
+        <t-loading theme="circular" size="40rpx" text="正在读取教室课表…" />
+      </view>
+      <empty-state wx:elif="{{roomPanelPending && !roomPanelError}}"
+                   icon="refresh" title="服务端正在准备教室课表"
+                   desc="首次查询需要后端从教务准备共享快照"
+                   action-text="刷新" bind:action="onRefreshRoomSchedule" />
+      <empty-state wx:elif="{{roomPanelError}}"
+                   icon="refresh" title="{{roomPanelError}}"
+                   action-text="重新加载" bind:action="onRefreshRoomSchedule" />
+      <empty-state wx:elif="{{!roomPanelCourses.length}}"
+                   icon="calendar" title="该周没有排课记录" />
+      <scroll-view class="room-schedule-scroll" wx:else scroll-x scroll-y enhanced show-scrollbar="{{false}}">
+        <week-grid courses="{{roomPanelCourses}}" currentWeek="{{roomPanelWeek}}"
+                   actualWeek="{{0}}" todayDay="{{0}}" />
+      </scroll-view>
+    </view>
+  </t-popup>
 
 </view>

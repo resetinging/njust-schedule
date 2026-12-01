@@ -16,6 +16,7 @@ const { nowDate, calcCurrentWeek, calcTodayDay, isWeekInRange, getDateLabel, get
 
 // ── 自定义课程(本地存储, 与教务课程合并显示) ──
 const CUSTOM_KEY = 'custom_courses'
+const SCHEDULE_CUSTOMIZATION_VERSION = 1
 const DAY_OPTIONS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 const PERIOD_OPTIONS = (() => {
   const a = []
@@ -23,11 +24,39 @@ const PERIOD_OPTIONS = (() => {
   return a
 })()
 const WEEK_TYPE_OPTIONS = ['每周（全学期）', '仅单周', '仅双周']
+const NOTE_SCOPE_OPTIONS = ['整学期', '当前周']
 const WEEK_OPTIONS = (() => {
   const a = []
   for (let i = 1; i <= 20; i++) a.push('第' + i + '周')
   return a
 })()
+
+function normalizedCoursePart(value) {
+  return String(value || '').trim().toLowerCase().replace(/\s+/g, '')
+}
+
+function scheduleCourseKey(course) {
+  if (!course) return ''
+  return [
+    normalizedCoursePart(course.name),
+    normalizedCoursePart(course.teacher),
+    Number(course.day || course.day_of_week || 0),
+    Number(course.start || course.start_period || 0),
+    Number(course.end || course.end_period || 0),
+    normalizedCoursePart(course.weeks)
+  ].join('|')
+}
+
+function cleanWeeklyNotes(value) {
+  const out = {}
+  if (!value || typeof value !== 'object') return out
+  Object.keys(value).forEach(key => {
+    const week = String(parseInt(key, 10) || '')
+    const note = String(value[key] || '').trim()
+    if (week && note) out[week] = note
+  })
+  return out
+}
 
 Component({
   options: {
@@ -63,7 +92,9 @@ Component({
     // 自定义课程弹窗表单
     showCustomForm: false,
     formTitle: '添加自定义课程',
+    formMode: 'custom',
     formCid: '',
+    formOverrideKey: '',
     formName: '',
     formTeacher: '',
     formClassroom: '',
@@ -73,9 +104,12 @@ Component({
     formTypeIdx: 0,
     formWeekStartIdx: 0,    // 周次范围起(第1周)
     formWeekEndIdx: 19,     // 周次范围止(第20周, 默认全学期)
+    formNote: '',
+    formNoteScopeIdx: 0,
     dayOptions: DAY_OPTIONS,
     periodOptions: PERIOD_OPTIONS,
     weekTypeOptions: WEEK_TYPE_OPTIONS,
+    noteScopeOptions: NOTE_SCOPE_OPTIONS,
     weekOptions: WEEK_OPTIONS,
 
     active: false            // 懒渲染: main 激活时才渲染内容
@@ -84,7 +118,10 @@ Component({
   lifetimes: {
     attached() {
       // 缓存优先：打开只渲染本地缓存，网络仅在下拉刷新/学期切换时发生
-      this._customs = this._readCustoms()
+      this._customs = []
+      this._overrides = {}
+      this._customizationVersion = 0
+      this._loadLocalScheduleCustomizations()
       this._auditFavorites = this._readAuditFavorites()
       // 顶栏"今天"文案: 不依赖网络, 直接本地计算
       {
@@ -100,6 +137,7 @@ Component({
       this._syncUser()
       this._ensureSemesterData()
       this._loadAuditFavorites()
+      this._loadScheduleCustomizations()
     },
     detached() {
       if (this._weekAnimTimer) clearTimeout(this._weekAnimTimer)
@@ -154,6 +192,8 @@ Component({
       }
       this._syncUser()
       this._loadAuditFavorites()
+      this._loadLocalScheduleCustomizations()
+      this._loadScheduleCustomizations()
       // 学期/学期列表仍缺失时静默补拉(登录后回到课表即补上)
       this._ensureSemesterData()
       // 从「我的」页设置第一周日期后回到课表, 自动刷新定位本周
@@ -351,12 +391,176 @@ Component({
       }
     },
 
-    // ── 自定义课程: 本地读写 + 与教务课程合并 ──
-    _readCustoms() {
-      const arr = storage.get(CUSTOM_KEY, [])
-      const list = Array.isArray(arr) ? arr.slice() : []
-      list.forEach(c => { c._custom = true })
-      return list
+    // ── 自定义课程/覆盖/备注: 账号级设置 + 本地缓存 ──
+    _scheduleCustomizationCacheKey() {
+      const sid = storage.getStudentId() || 'guest'
+      const semester = this.data.semester || storage.getSemester() || 'default'
+      return 'schedule_customizations_' + sid + '_' + semester
+    },
+
+    _emptyScheduleCustomization() {
+      return {
+        version: 0,
+        custom_courses: [],
+        overrides: {},
+        updated_at: 0
+      }
+    },
+
+    _loadLocalScheduleCustomizations() {
+      const document = storage.getCached(this._scheduleCustomizationCacheKey())
+      if (document) {
+        this._customizationDirty = !!document.dirty
+        this._applyScheduleCustomization(document)
+      }
+    },
+
+    _applyScheduleCustomization(document) {
+      const doc = document || this._emptyScheduleCustomization()
+      this._customizationVersion = Number(doc.version || 0)
+      this._overrides = Object.assign({}, doc.overrides || {})
+      this._customs = (doc.custom_courses || []).map(course => Object.assign({}, course, {
+        _custom: true,
+        _cid: String(course.id || course._cid || ('c' + Date.now()))
+      }))
+      this._composeCourses()
+    },
+
+    _persistLocalScheduleCustomizations() {
+      const document = {
+        version: this._customizationVersion || 0,
+        custom_courses: this._serializeCustomCourses(),
+        overrides: Object.assign({}, this._overrides || {}),
+        updated_at: Date.now(),
+        dirty: !!this._customizationDirty
+      }
+      storage.setCached(this._scheduleCustomizationCacheKey(), document)
+    },
+
+    async _loadScheduleCustomizations() {
+      if (this._loadingScheduleCustomizations) return this._loadingScheduleCustomizations
+      const semester = this.data.semester || storage.getSemester()
+      if (!semester || !storage.hasSession()) return null
+      this._loadingScheduleCustomizations = (async () => {
+        try {
+          if (this._customizationDirty) {
+            await this._persistAndSaveScheduleCustomizations({ silent: true })
+            return
+          }
+          const res = await api.getScheduleCustomizations(semester)
+          if (res && res.success && (!res.semester || res.semester === semester)) {
+            const document = {
+              version: res.version || 0,
+              custom_courses: res.custom_courses || [],
+              overrides: res.overrides || {},
+              updated_at: res.updated_at || 0
+            }
+            storage.setCached(this._scheduleCustomizationCacheKey(), document)
+            this._customizationDirty = false
+            this._applyScheduleCustomization(document)
+            this._maybeOfferLegacyCustomMigration(document)
+          }
+        } catch (_e) {
+          // 离线时继续使用账号+学期隔离的本地缓存
+        } finally {
+          this._loadingScheduleCustomizations = null
+        }
+      })()
+      return this._loadingScheduleCustomizations
+    },
+
+    _maybeOfferLegacyCustomMigration(document) {
+      if (!document || document.version > 0 || (document.custom_courses || []).length) return
+      const sid = storage.getStudentId()
+      if (!sid) return
+      const promptKey = 'legacy_custom_courses_prompted_' + sid
+      if (storage.get(promptKey, false)) return
+      const legacy = storage.get(CUSTOM_KEY, [])
+      if (!Array.isArray(legacy) || !legacy.length) return
+      storage.set(promptKey, true)
+      wx.showModal({
+        title: '迁移自定义课程',
+        content: '检测到旧版本保存在本机的自定义课程。是否迁移到当前学号？',
+        confirmText: '迁移',
+        success: (result) => {
+          if (!result.confirm) return
+          this._customs = legacy.map((course, index) => Object.assign({}, course, {
+            _custom: true,
+            _cid: String(course._cid || course.id || ('legacy' + Date.now() + index))
+          }))
+          this._composeCourses()
+          this._persistAndSaveScheduleCustomizations()
+        }
+      })
+    },
+
+    _serializeCustomCourses() {
+      return (this._customs || []).map(course => ({
+        id: String(course._cid || course.id || ('c' + Date.now())),
+        name: String(course.name || '').trim(),
+        teacher: String(course.teacher || '').trim(),
+        classroom: String(course.classroom || '').trim(),
+        day: Number(course.day || course.day_of_week || 1),
+        start: Number(course.start || course.start_period || 1),
+        end: Number(course.end || course.end_period || 1),
+        weeks: String(course.weeks || '1-20').trim(),
+        week_type: Number(course.week_type || 0),
+        note: String(course.note || course._note || '').trim(),
+        weekly_notes: cleanWeeklyNotes(course.weekly_notes || course._weeklyNotes),
+        course_type: String(course.course_type || '自定义'),
+        credits: String(course.credits || '')
+      }))
+    },
+
+    async _persistAndSaveScheduleCustomizations(options) {
+      const opts = options || {}
+      this._customizationDirty = true
+      this._persistLocalScheduleCustomizations()
+      if (!storage.hasSession()) return { success: true, local: true }
+      const semester = this.data.semester || storage.getSemester()
+      if (!semester) return { success: false, message: '请先选择学期' }
+      try {
+        const res = await api.saveScheduleCustomizations({
+          base_version: this._customizationVersion || 0,
+          semester,
+          custom_courses: this._serializeCustomCourses(),
+          overrides: this._overrides || {}
+        })
+        if (res && res.success) {
+          const document = {
+            version: res.version || (this._customizationVersion + 1),
+            custom_courses: res.custom_courses || [],
+            overrides: res.overrides || {},
+            updated_at: res.updated_at || Date.now()
+          }
+          storage.setCached(this._scheduleCustomizationCacheKey(), document)
+          this._customizationDirty = false
+          this._persistLocalScheduleCustomizations()
+          this._applyScheduleCustomization(document)
+          return res
+        }
+        if (res && res.status_code === 409) {
+          const document = {
+            version: res.version || 0,
+            custom_courses: res.custom_courses || [],
+            overrides: res.overrides || {},
+            updated_at: res.updated_at || 0
+          }
+          storage.setCached(this._scheduleCustomizationCacheKey(), document)
+          this._customizationDirty = false
+          this._persistLocalScheduleCustomizations()
+          this._applyScheduleCustomization(document)
+          if (!opts.silentConflict) {
+            wx.showToast({ title: '设置已在其他设备更新，请重新操作', icon: 'none' })
+          }
+        } else if (!opts.silent && res && res.message) {
+          wx.showToast({ title: res.message, icon: 'none' })
+        }
+        return res
+      } catch (e) {
+        if (!opts.silent) wx.showToast({ title: '已保存到本机，联网后再同步', icon: 'none' })
+        return { success: false, message: e.message }
+      }
     },
 
     _auditFavoritesCacheKey() {
@@ -393,26 +597,43 @@ Component({
       }
     },
 
-    _persistCustoms() {
-      // 只持久化原始字段: _bg/_clock/_periodLabel 等派生字段随作息与显示格式变化,
-      // 存进本地会在下次启动被当成"已有值"复用 → 一直显示旧钟点
-      const clean = (this._customs || []).map(c => {
-        const o = {}
-        Object.keys(c).forEach(k => {
-          if (k.charAt(0) === '_' && k !== '_cid') return
-          o[k] = c[k]
-        })
-        return o
-      })
-      storage.set(CUSTOM_KEY, clean)
-    },
-
     /** 合并并重渲染: 教务课(基础) + 自定义课 + 蹭课收藏 */
     _composeCourses() {
       const auditCourses = []
       const seen = new Set()
-      const ownCourses = (this._serverCourses || [])
-        .concat(this._customs || [])
+      const currentWeek = Number(this.data.currentWeek || 1)
+      const remoteCourses = (this._serverCourses || []).map(course => {
+        const key = scheduleCourseKey(course)
+        const override = (this._overrides || {})[key] || {}
+        const merged = Object.assign({}, course, {
+          _remote: true,
+          _overrideKey: key
+        })
+        ;['name', 'teacher', 'classroom', 'weeks'].forEach(field => {
+          if (String(override[field] || '').trim()) merged[field] = String(override[field]).trim()
+        })
+        ;[['day', 'day'], ['start', 'start'], ['end', 'end']].forEach(pair => {
+          const value = Number(override[pair[0]] || 0)
+          if (value > 0) merged[pair[1]] = value
+        })
+        if (Object.prototype.hasOwnProperty.call(override, 'week_type')) {
+          merged.week_type = Number(override.week_type) || 0
+        }
+        merged._note = String(override.note || '').trim()
+        merged._weeklyNotes = cleanWeeklyNotes(override.weekly_notes)
+        merged._noteText = merged._weeklyNotes[String(currentWeek)] || merged._note
+        return merged
+      })
+      const customCourses = (this._customs || []).map(course => {
+        const weeklyNotes = cleanWeeklyNotes(course.weekly_notes || course._weeklyNotes)
+        return Object.assign({}, course, {
+          _custom: true,
+          _note: String(course.note || course._note || '').trim(),
+          _weeklyNotes: weeklyNotes,
+          _noteText: weeklyNotes[String(currentWeek)] || String(course.note || course._note || '').trim()
+        })
+      })
+      const ownCourses = remoteCourses.concat(customCourses)
       ;(this._auditFavorites || []).forEach(favorite => {
         const marked = auditCourseUtil.markScheduleConflicts(
           favorite, ownCourses)
@@ -426,9 +647,7 @@ Component({
           auditCourses.push(course)
         })
       })
-      const merged = (this._serverCourses || [])
-        .concat(this._customs || [])
-        .concat(auditCourses)
+      const merged = ownCourses.concat(auditCourses)
       this.setData({ courses: merged })
       this.filterByWeek(this.data.currentWeek)
     },
@@ -440,6 +659,7 @@ Component({
 
     _openCustomForm(course) {
       const has = !!course
+      const isRemote = !!(has && course._remote)
       // 周次范围: 解析存量 weeks(如 "3-16"/"1-20"), 默认全学期
       let ws = 1
       let we = 20
@@ -452,8 +672,10 @@ Component({
       }
       this.setData({
         showCustomForm: true,
-        formTitle: has ? '编辑自定义课程' : '添加自定义课程',
+        formTitle: has ? (isRemote ? '编辑课程显示' : '编辑自定义课程') : '添加自定义课程',
+        formMode: isRemote ? 'override' : 'custom',
         formCid: has ? String(course._cid || '') : '',
+        formOverrideKey: isRemote ? String(course._overrideKey || scheduleCourseKey(course)) : '',
         formName: has ? (course.name || '') : '',
         formTeacher: has ? (course.teacher || '') : '',
         formClassroom: has ? (course.classroom || '') : '',
@@ -463,7 +685,9 @@ Component({
         formEndIdx: has ? Math.max(0, ((course.end || course.end_period) || 1) - 1) : 1,
         formTypeIdx: has ? (course.week_type || 0) : 0,
         formWeekStartIdx: ws - 1,
-        formWeekEndIdx: we - 1
+        formWeekEndIdx: we - 1,
+        formNote: has ? String(course._note || course.note || '') : '',
+        formNoteScopeIdx: 0
       })
     },
 
@@ -492,6 +716,8 @@ Component({
       this.setData({ formEndIdx: en })
     },
     onFormType(e) { this.setData({ formTypeIdx: Number(e.detail.value) }) },
+    onFormNote(e) { this.setData({ formNote: e.detail.value }) },
+    onFormNoteScope(e) { this.setData({ formNoteScopeIdx: Number(e.detail.value) }) },
     onFormWeekStart(e) {
       let s = Number(e.detail.value)
       const end = this.data.formWeekEndIdx
@@ -517,6 +743,43 @@ Component({
       const ws = this.data.formWeekStartIdx + 1
       const we = this.data.formWeekEndIdx + 1
       const weeks = `${ws}-${we}`
+      const weeklyNotes = {}
+      const currentWeek = Number(this.data.currentWeek || 1)
+      if (this.data.formMode === 'override') {
+        const existing = this._overrides[this.data.formOverrideKey] || {}
+        Object.assign(weeklyNotes, cleanWeeklyNotes(existing.weekly_notes))
+      } else {
+        const existing = (this._customs || []).find(c => String(c._cid) === this.data.formCid)
+        Object.assign(weeklyNotes, cleanWeeklyNotes(existing && (existing.weekly_notes || existing._weeklyNotes)))
+      }
+      const noteScope = Number(this.data.formNoteScopeIdx || 0)
+      const note = String(this.data.formNote || '').trim()
+      let wholeNote = noteScope === 0 ? note : ''
+      if (noteScope === 1) {
+        if (note) weeklyNotes[String(currentWeek)] = note
+        else delete weeklyNotes[String(currentWeek)]
+      }
+      if (this.data.formMode === 'override') {
+        const existing = this._overrides[this.data.formOverrideKey] || {}
+        if (noteScope === 1) wholeNote = String(existing.note || '')
+        this._overrides[this.data.formOverrideKey] = {
+          name,
+          teacher: (this.data.formTeacher || '').trim(),
+          classroom: (this.data.formClassroom || '').trim(),
+          day: this.data.formDayIdx + 1,
+          start: this.data.formStartIdx + 1,
+          end: this.data.formEndIdx + 1,
+          weeks,
+          week_type: typeMap[this.data.formTypeIdx] || 0,
+          note: wholeNote,
+          weekly_notes: weeklyNotes
+        }
+        this.setData({ showCustomForm: false })
+        this._composeCourses()
+        this._persistAndSaveScheduleCustomizations()
+        wx.showToast({ title: '已保存', icon: 'success' })
+        return
+      }
       const rec = {
         _custom: true,
         _cid: this.data.formCid || ('c' + Date.now()),
@@ -529,14 +792,16 @@ Component({
         weeks,
         week_type: typeMap[this.data.formTypeIdx] || 0,
         course_type: '自定义',
-        credits: ''
+        credits: '',
+        note: wholeNote,
+        weekly_notes: weeklyNotes
       }
       const list = (this._customs || []).filter(c => String(c._cid) !== rec._cid)
       list.push(rec)
       this._customs = list
-      this._persistCustoms()
       this.setData({ showCustomForm: false })
       this._composeCourses()
+      this._persistAndSaveScheduleCustomizations()
       wx.showToast({ title: '已保存', icon: 'success' })
     },
 
@@ -551,10 +816,28 @@ Component({
         success: (r) => {
           if (!r.confirm) return
           this._customs = (this._customs || []).filter(c => String(c._cid) !== cid)
-          this._persistCustoms()
           this.setData({ showCustomForm: false, showDetail: false })
           this._composeCourses()
+          this._persistAndSaveScheduleCustomizations()
           wx.showToast({ title: '已删除', icon: 'none' })
+        }
+      })
+    },
+
+    onResetRemoteOverride() {
+      const key = String(this.data.formOverrideKey || '')
+      if (!key) return
+      wx.showModal({
+        title: '恢复教务显示',
+        content: '确认移除这门课程的本地修改和备注？',
+        confirmColor: '#DC2626',
+        success: (result) => {
+          if (!result.confirm) return
+          delete this._overrides[key]
+          this.setData({ showCustomForm: false })
+          this._composeCourses()
+          this._persistAndSaveScheduleCustomizations()
+          wx.showToast({ title: '已恢复', icon: 'none' })
         }
       })
     },
@@ -563,7 +846,7 @@ Component({
     onEditCustom() {
       const course = this.data.detailCourse
       this.setData({ showDetail: false })
-      if (course && course._custom) this._openCustomForm(course)
+      if (course && (course._custom || course._remote)) this._openCustomForm(course)
     },
 
     /** 从服务器加载（semester 参数可显式指定, 不依赖 storage 时序; silent 为后台静默模式） */
@@ -649,6 +932,7 @@ Component({
         c._clock = cs ? periodStart(cs) : ''   // 仅显示上课时间 xx.xx
         const range = (cs && ce) ? `${cs}-${ce}节` : ''
         c._periodLabel = (range && c._clock) ? `${range} · ${c._clock}` : (range || c._clock)
+        c._noteText = (c._weeklyNotes && c._weeklyNotes[String(w)]) || c._note || ''
       })
 
       // 构建列表视图分组（按天分组 + 去重）
@@ -756,6 +1040,12 @@ Component({
           if (res && res.success) {
             this.setData({ semester, loading: true })
             getApp().globalData.semester = semester   // 同步全局, 防止 activate 覆盖回旧学期
+            this._customs = []
+            this._overrides = {}
+            this._customizationVersion = 0
+            this._loadingScheduleCustomizations = null
+            this._loadLocalScheduleCustomizations()
+            this._loadScheduleCustomizations()
             // 自动从教务拉取该学期课表(避免无缓存学期显示空白, 需手动下拉)
             const r = await api.refreshSchedule()
             this.setData({ loading: false })

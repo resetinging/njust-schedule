@@ -76,10 +76,11 @@ function _request(method, path, data = {}, opts) {
       })
     }
     if (statusCode === 401 && !isLoginPath) clearSessionAndToast()
-    return {
+    return Object.assign({}, payload || {}, {
       success: false,
+      status_code: statusCode,
       message: (payload && payload.message) || ('服务器错误 ' + statusCode)
-    }
+    })
   }
 
   const send = (token) => {

@@ -5,6 +5,8 @@
     "empty-state": "/components/empty-state/index",
     "icon": "/components/icon/index",
     "ui-picker": "/components/ui-picker/index",
-    "t-loading": "/miniprogram_npm/tdesign-miniprogram/loading/loading"
+    "t-loading": "/miniprogram_npm/tdesign-miniprogram/loading/loading",
+    "t-popup": "/miniprogram_npm/tdesign-miniprogram/popup/popup",
+    "week-grid": "/components/week-grid/week-grid"
   }
 }

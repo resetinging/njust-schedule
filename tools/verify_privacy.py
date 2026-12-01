@@ -68,6 +68,7 @@ NON_PRIVACY = {
     'request': '调用开发者自己的后端接口',
     'downloadFile': '下载学校公开的校历图片',
     'getFileSystemManager': '读写本机缓存文件(校历图片), 不访问相册',
+    'shareFileMessage': '用户主动分享本机生成的 ICS 日历文件, 不读取联系人或相册',
     'previewImage': '全屏预览已下载的校历图片, 不读取用户相册',
     'env': 'wx.env.USER_DATA_PATH 本机路径常量',
     'getStorageSync': '读取本机缓存',

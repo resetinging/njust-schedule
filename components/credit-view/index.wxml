@@ -11,6 +11,14 @@
                  bind:action="onRefresh" />
 
     <block wx:if="{{!loading && !empty}}">
+      <view class="credit-switch">
+        <view class="credit-switch-item tap {{viewMode === 'plan' ? 'active' : ''}} {{hasPlan ? '' : 'is-disabled'}}"
+              data-mode="plan" bindtap="onSwitchView">培养方案</view>
+        <view class="credit-switch-item tap {{viewMode === 'completed' ? 'active' : ''}} {{hasCompleted ? '' : 'is-disabled'}}"
+              data-mode="completed" bindtap="onSwitchView">已修课程</view>
+      </view>
+
+      <block wx:if="{{viewMode === 'plan'}}">
       <!-- 总进度 -->
       <view class="credit-hero">
         <view class="credit-hero-top">
@@ -128,6 +136,112 @@
         <text class="credit-chip" wx:if="{{view.unplannedCount > 0}}">计划外 {{view.unplannedCount}} 门</text>
         <text class="credit-chip" wx:if="{{view.alternativesCount > 0}}">同组未选 {{view.alternativesCount}} 门</text>
       </view>
+      </block>
+
+      <block wx:if="{{viewMode === 'completed'}}">
+        <view class="credit-hero completed-hero">
+          <view class="credit-hero-top">
+            <view class="credit-hero-main">
+              <text class="credit-hero-value">{{completed.overview.earnedCredits}}</text>
+              <text class="credit-hero-total">学分</text>
+              <text class="credit-hero-label">已获学分 · {{completed.overview.courseCount}} 门已修课程</text>
+            </view>
+            <view class="refresh-action tap {{refreshing ? 'is-busy' : ''}}" bindtap="onRefresh" aria-label="刷新已修课程">
+              <icon name="refresh" size="34" color="#3157D5" />
+            </view>
+          </view>
+          <view class="credit-metrics completed-metrics">
+            <view class="credit-metric">
+              <text class="credit-metric-value">{{completed.overview.passedCount}}</text>
+              <text class="credit-metric-label">已通过</text>
+            </view>
+            <view class="credit-metric {{completed.overview.failedCount > 0 ? 'is-warn' : ''}}">
+              <text class="credit-metric-value">{{completed.overview.failedCount}}</text>
+              <text class="credit-metric-label">未通过</text>
+            </view>
+            <view class="credit-metric">
+              <text class="credit-metric-value">{{completed.overview.totalCredits}}</text>
+              <text class="credit-metric-label">课程学分</text>
+            </view>
+          </view>
+        </view>
+
+        <view class="credit-card general-summary">
+          <view class="credit-section-head">
+            <text class="credit-section-title">通识选修汇总</text>
+            <text class="credit-section-count">{{completed.overview.categoryCount}} 类</text>
+          </view>
+          <view class="completed-grid">
+            <view class="completed-cell">
+              <text class="completed-cell-value">{{completed.overview.generalCredits}}</text>
+              <text class="completed-cell-label">已获学分</text>
+            </view>
+            <view class="completed-cell">
+              <text class="completed-cell-value">{{completed.overview.generalPassedCount}}</text>
+              <text class="completed-cell-label">已通过</text>
+            </view>
+            <view class="completed-cell">
+              <text class="completed-cell-value">{{completed.overview.generalCourseCount}}</text>
+              <text class="completed-cell-label">已修门数</text>
+            </view>
+            <view class="completed-cell">
+              <text class="completed-cell-value">{{completed.overview.classifiedCount}}</text>
+              <text class="completed-cell-label">已分类</text>
+            </view>
+            <view class="completed-cell">
+              <text class="completed-cell-value">{{completed.overview.unclassifiedCount}}</text>
+              <text class="completed-cell-label">未分类</text>
+            </view>
+            <view class="completed-cell">
+              <text class="completed-cell-value">{{completed.overview.generalFailedCount}}</text>
+              <text class="completed-cell-label">未通过</text>
+            </view>
+          </view>
+          <view class="completed-note" wx:if="{{!completed.catalogLoaded}}">
+            分类目录暂不可用，当前按课程性质统计
+          </view>
+        </view>
+
+        <view class="credit-card completed-group" wx:for="{{completed.groups}}" wx:key="name">
+          <view class="credit-section-head">
+            <text class="credit-section-title">{{item.name}}</text>
+            <text class="credit-section-count">{{item.earnedCredits}} 学分 · {{item.passedCount}} / {{item.courses.length}} 门</text>
+          </view>
+
+          <block wx:if="{{item.categories.length}}">
+            <view class="completed-category" wx:for="{{item.categories}}" wx:for-item="cat" wx:key="label">
+              <view class="completed-category-head">
+                <text>{{cat.label}}</text>
+                <text class="completed-category-value">{{cat.earnedCredits}} / {{cat.totalCredits}} 学分</text>
+              </view>
+              <view class="completed-course" wx:for="{{cat.courses}}" wx:for-item="course" wx:key="_key">
+                <view class="completed-course-main">
+                  <text class="completed-course-name">{{course.course_name}}</text>
+                  <text class="completed-course-meta">{{course.course_code || '无课程号'}}{{course.recordCount > 1 ? ' · ' + course.recordCount + ' 条记录' : ''}}</text>
+                </view>
+                <view class="completed-course-score {{course._passed ? 'passed' : 'failed'}}">
+                  <text class="completed-score-value">{{course.score || '—'}}</text>
+                  <text class="completed-score-unit">{{course._credit}} 学分</text>
+                </view>
+              </view>
+            </view>
+          </block>
+
+          <block wx:else>
+            <view class="completed-course" wx:for="{{item.courses}}" wx:for-item="course" wx:key="_key">
+              <view class="completed-course-main">
+                <text class="completed-course-name">{{course.course_name}}</text>
+                <text class="completed-course-meta">{{course.course_code || '无课程号'}}{{course.recordCount > 1 ? ' · ' + course.recordCount + ' 条记录' : ''}}</text>
+              </view>
+              <view class="completed-course-score {{course._passed ? 'passed' : 'failed'}}">
+                <text class="completed-score-value">{{course.score || '—'}}</text>
+                <text class="completed-score-unit">{{course._credit}} 学分</text>
+              </view>
+            </view>
+          </block>
+        </view>
+      </block>
+
       <text class="credit-updated" wx:if="{{updated}}">{{updated}}</text>
       <view id="slot-credit-bottom">
         <ad-slot unit-id="adunit-8f99eb551760e548"

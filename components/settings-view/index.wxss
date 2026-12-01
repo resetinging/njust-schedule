@@ -565,6 +565,98 @@
   background: var(--bg-card);
 }
 
+.export-sheet {
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-lg) var(--space-page);
+  background: var(--bg-card);
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+}
+
+.export-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding-bottom: var(--space-sm);
+  border-bottom: 1rpx solid var(--line-soft);
+}
+
+.export-head-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.export-title {
+  display: block;
+  color: var(--text-primary);
+  font-size: 30rpx;
+  font-weight: 700;
+}
+
+.export-sub {
+  display: block;
+  margin-top: var(--space-xxs);
+  color: var(--text-muted);
+  font-size: var(--fs-cap);
+}
+
+.export-close {
+  width: 88rpx;
+  height: 88rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.export-options {
+  margin-top: var(--space-sm);
+}
+
+.export-option {
+  min-height: 92rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: 0 var(--space-xs);
+  color: var(--text-primary);
+  border-bottom: 1rpx solid var(--line-soft);
+  font-size: var(--fs-body);
+}
+
+.export-picker {
+  color: var(--text-secondary);
+}
+
+.export-picker-value {
+  color: var(--brand);
+  font-size: var(--fs-sub);
+}
+
+.export-check {
+  width: 48rpx;
+  height: 48rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: transparent;
+  border: 2rpx solid var(--line);
+  border-radius: 12rpx;
+  font-family: var(--font-num);
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.export-check.on {
+  color: #FFFFFF;
+  border-color: var(--brand);
+  background: var(--brand);
+}
+
+.export-submit {
+  margin-top: var(--space-lg);
+}
+
 .fb-head {
   display: flex;
   align-items: center;

@@ -421,6 +421,7 @@
 .modal-row { display: flex; align-items: flex-start; justify-content: space-between; padding: 13rpx 0; border-bottom: 1rpx solid var(--line-soft); color: var(--text-primary); font-size: 26rpx; }
 .modal-row .label { min-width: 88rpx; color: var(--text-muted); font-size: 22rpx; }
 .modal-row .m-value { flex: 1; margin-left: 16rpx; color: var(--text-secondary); text-align: right; word-break: break-all; }
+.modal-row-note .note-value { line-height: 1.55; text-align: left; white-space: pre-wrap; }
 .weeks-text { word-break: break-all; }
 
 .cu-field { display: flex; align-items: center; gap: 12rpx; padding: 11rpx 0; }
@@ -428,6 +429,8 @@
 .cu-input,
 .cu-pick { height: 88rpx; box-sizing: border-box; border: 1rpx solid var(--line); border-radius: var(--radius-control); background: var(--bg-sunken) !important; font-size: 25rpx; }
 .cu-input { min-width: 0; flex: 1; padding: 0 16rpx; }
+.cu-textarea { width: 100%; box-sizing: border-box; min-height: 144rpx; padding: 16rpx; background: var(--bg-subtle); border-radius: var(--radius-md); }
+.cu-reset { margin-top: var(--space-md); padding: 18rpx 0; color: var(--danger); font-size: var(--fs-sub); text-align: center; }
 .cu-pick { display: flex; align-items: center; justify-content: space-between; min-width: 220rpx; padding: 0 16rpx; color: var(--text-primary); line-height: 68rpx; }
 .cu-ph { color: var(--text-hint); }
 .cu-arrow { display: flex; align-items: center; justify-content: center; width: 28rpx; height: 28rpx; }

@@ -4,12 +4,21 @@ const path = require('path')
 
 const ROOT = path.resolve(__dirname, '..')
 const storageValues = new Map()
+const clipboardCalls = []
+const toastCalls = []
 
 global.wx = {
   getStorageSync: (key) => storageValues.has(key) ? storageValues.get(key) : '',
   setStorageSync: (key, value) => storageValues.set(key, value),
   removeStorageSync: (key) => storageValues.delete(key),
-  getStorageInfoSync: () => ({ keys: Array.from(storageValues.keys()) })
+  getStorageInfoSync: () => ({ keys: Array.from(storageValues.keys()) }),
+  setClipboardData(options) {
+    clipboardCalls.push(options && options.data)
+    if (options && options.success) options.success()
+  },
+  showToast(options) {
+    toastCalls.push(options)
+  }
 }
 
 let componentConfig = null
@@ -18,7 +27,9 @@ global.Component = (config) => { componentConfig = config }
 const calls = []
 const listResponses = []
 const detailResponses = []
-const leadResponses = []
+const materialListResponses = []
+const materialMetaResponses = []
+const materialDetailResponses = []
 
 function deferred() {
   let resolve
@@ -41,9 +52,17 @@ require.cache[apiPath] = {
       calls.push({ name: 'detail', id })
       return detailResponses.shift().promise
     },
-    submitCampusServiceLead(id, options) {
-      calls.push({ name: 'lead', id, options })
-      return leadResponses.shift().promise
+    listCampusMaterials(options) {
+      calls.push({ name: 'material-list', options })
+      return materialListResponses.shift().promise
+    },
+    getCampusMaterialMeta() {
+      calls.push({ name: 'material-meta' })
+      return materialMetaResponses.shift().promise
+    },
+    getCampusMaterial(id) {
+      calls.push({ name: 'material-detail', id })
+      return materialDetailResponses.shift().promise
     }
   }
 }
@@ -62,7 +81,6 @@ require.cache[analyticsPath] = {
   }
 }
 
-const storage = require(path.join(ROOT, 'utils', 'storage'))
 require(path.join(ROOT, 'components', 'campus-services-view', 'index.js'))
 assert(componentConfig && componentConfig.methods, 'campus-services-view 未加载')
 
@@ -96,6 +114,11 @@ function service(overrides) {
     price_label: '按次咨询',
     campus_scope: 'all',
     qualification_note: '已核验营业执照',
+    contact_type: 'wechat',
+    contact_value: 'njust_service',
+    contact_note: '添加请注明校园服务',
+    secondary_contact_type: 'qq',
+    secondary_contact_value: '87654321',
     sponsored: true,
     start_date: '2026-11-24',
     end_date: '2026-12-31'
@@ -111,9 +134,16 @@ function service(overrides) {
   assert(mainWxml.includes('data-page="services"'), '功能页缺少校园服务入口')
   assert(mainWxml.includes('toolPage === \'services\''), '主页面缺少校园服务容器')
   assert(mainJs.includes("'services'"), '主页面路由缺少 services')
-  assert.strictEqual((wxml.match(/<t-popup/g) || []).length, 1, '只允许一个服务弹层实例')
+  assert.strictEqual((wxml.match(/<t-popup/g) || []).length, 2, '服务与资料各一个弹层实例')
   assert(!wxml.includes('page-container'), '不得新增 page-container')
-  assert(wxml.includes('获取咨询方式') && wxml.includes('同意将联系方式'))
+  assert(wxml.includes('selectedService.contacts') && wxml.includes('contact-action-value'), '详情应支持复制多个管理员联系方式')
+  assert(wxml.includes('materialContact.wechat') && wxml.includes('materialContact.qq'), '复习资料应同时展示微信和 QQ')
+  assert(wxml.includes('selectedService.isOperator') && wxml.includes('selectedService.offer_plans'), '电话卡应使用结构化套餐详情')
+  assert(wxml.includes('phone-plan-list') && wxss.includes('.phone-plan-card'), '电话卡详情应有独立套餐卡片样式')
+  assert(wxml.includes('selectedService.isConsultation') && wxml.includes('consult-list'), '保研考研应使用精简咨询详情')
+  assert(wxss.includes('.contact-wechat') && wxss.includes('.contact-qq'), '微信和 QQ 应使用浅色区分样式')
+  assert(!wxml.includes('同意将联系方式'), '不应再收集用户联系方式')
+  assert(!wxml.includes('提交咨询'), '不应再提交咨询线索')
   assert(!wxml.includes('合作服务'), '页面不应出现合作服务字样')
   assert(!wxml.includes('coop-tag'), '不应保留合作标签')
   assert(!wxml.includes('项服务'), '标题行不应显示服务数量')
@@ -136,6 +166,22 @@ function service(overrides) {
   )
   assert(!instance.data.categories.some((item) => item.label === '全部'), '不应保留全部栏')
   assert.strictEqual(instance.data.activeCategory, 'operator', '默认应进入校园卡分类')
+  const normalService = instance._decorateService(service())
+  assert.strictEqual(normalService.isOperator, false, '非电话卡服务继续使用通用详情')
+  assert.strictEqual(normalService.contacts.length, 2, '其他校园服务也支持微信和 QQ 双联系方式')
+  assert.strictEqual(normalService.isConsultation, true, '保研考研应进入精简咨询布局')
+
+  const consultation = instance._decorateService(service({
+    details: '第一项咨询\n第二项咨询\n第三项咨询\n第四项咨询\n第五项咨询'
+  }))
+  assert.strictEqual(consultation.detailLines.length, 5)
+  assert.strictEqual(consultation.previewDetailLines.length, 4)
+  assert.strictEqual(consultation.hasMoreDetailLines, true)
+  instance.setData({ selectedService: consultation, serviceDetailExpanded: false })
+  instance.onToggleServiceDetail()
+  assert.strictEqual(instance.data.serviceDetailExpanded, true)
+  instance.onToggleServiceDetail()
+  assert.strictEqual(instance.data.serviceDetailExpanded, false)
   const listDeferred = deferred()
   listResponses.push(listDeferred)
   instance.activate()
@@ -154,52 +200,78 @@ function service(overrides) {
   assert.strictEqual(instance.data.services[0].validityText, '有效至 2026-12-31')
 
   const categoryDeferred = deferred()
-  listResponses.push(categoryDeferred)
+  const metaDeferred = deferred()
+  materialMetaResponses.push(metaDeferred)
+  materialListResponses.push(categoryDeferred)
   instance.onCategoryTap({ currentTarget: { dataset: { category: 'materials' } } })
   assert.strictEqual(instance.data.activeCategory, 'materials')
-  assert.strictEqual(calls[calls.length - 1].options.category, 'materials')
-  categoryDeferred.resolve({ success: true, services: [], total: 0, has_more: false })
+  assert.strictEqual(calls[calls.length - 1].name, 'material-list')
+  metaDeferred.resolve({
+    success: true,
+    colleges: [{ value: '计算机学院', count: 2 }],
+    majors: [{ value: '计算机类', count: 2 }],
+    contact: { wechat: 'material_wx', qq: '12345678', contact_note: '添加请注明来意' }
+  })
+  categoryDeferred.resolve({
+    success: true,
+    materials: [{
+      id: 'mat-cs-compiler', name: '编译原理', price_cents: 1000,
+      college_tags: ['计算机学院'], major_tags: ['计算机类'], enabled: true
+    }],
+    total: 1,
+    has_more: false
+  })
   await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.strictEqual(instance.data.materials.length, 1)
+  assert.strictEqual(instance.data.materials[0].priceText, '10 元')
+  assert.strictEqual(instance.data.materialContact.wechat, 'material_wx')
 
-  instance.setData({ activeCategory: 'operator', services: [instance._decorateService(service())] })
+  const materialDetail = deferred()
+  materialDetailResponses.push(materialDetail)
+  instance.onOpenMaterial({ currentTarget: { dataset: { id: 'mat-cs-compiler' } } })
+  materialDetail.resolve({
+    success: true,
+    material: instance.data.materials[0],
+    contact: instance.data.materialContact
+  })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.strictEqual(instance.data.showMaterialSheet, true)
+  assert.strictEqual(instance.data.selectedMaterial.name, '编译原理')
+  instance.onCopyMaterialContact({ currentTarget: { dataset: { type: 'qq' } } })
+  assert.deepStrictEqual(clipboardCalls, ['12345678'])
+  instance.onCloseMaterialSheet()
+
+  const phoneService = service({
+    category: 'operator',
+    title: '校园电话卡',
+    details: '这段服务内容不应在电话卡详情中展示',
+    qualification_note: '这段资质说明不应在电话卡详情中展示',
+    offer_plans: [
+      { title: '40套餐', data_label: '80G 全国流量', broadband_label: '宿舍宽带', benefits: [] },
+      {
+        title: '60套餐', data_label: '150G 全国流量', broadband_label: '宿舍宽带',
+        benefits: ['20微信立减金或视频会员二选一', '送100话费']
+      }
+    ]
+  })
+  instance.setData({ activeCategory: 'operator', services: [instance._decorateService(phoneService)] })
   const detailDeferred = deferred()
   detailResponses.push(detailDeferred)
   instance.onOpenService({ currentTarget: { dataset: { index: 0 } } })
   assert.strictEqual(instance.data.showSheet, true)
   assert(instance.events.some((event) => event.name === 'popupstate' && event.detail.open === true))
-  detailDeferred.resolve({ success: true, service: service() })
+  detailDeferred.resolve({ success: true, service: phoneService })
   await new Promise((resolve) => setTimeout(resolve, 0))
   assert.strictEqual(instance.data.detailLoading, false)
-  assert.strictEqual(instance.data.selectedService.details, '包含学习规划与答疑')
-
-  storage.setStudentId('')
-  storage.remove('token')
-  instance.onStartLead()
-  assert(instance.events.some((event) => event.name === 'login'))
-  assert.strictEqual(instance.data.showSheet, false)
-
-  storage.setStudentId('924101960123')
-  storage.set('token', 'test-token')
-  instance.setData({
-    showSheet: true,
-    sheetMode: 'lead',
-    selectedService: instance._decorateService(service()),
-    contactType: 'phone'
-  })
-  instance.onContactInput({ detail: { value: '123' } })
-  instance.onToggleConsent()
-  instance.onSubmitLead()
-  assert(instance.data.submitError.includes('手机号'))
-
-  instance.onContactInput({ detail: { value: '13800138000' } })
-  const leadDeferred = deferred()
-  leadResponses.push(leadDeferred)
-  instance.onSubmitLead()
-  assert.strictEqual(instance.data.submitting, true)
-  leadDeferred.resolve({ success: true, lead_id: 7 })
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  assert.strictEqual(instance.data.sheetMode, 'success')
-  assert.strictEqual(calls[calls.length - 1].options.consent, true)
+  assert.strictEqual(instance.data.selectedService.isOperator, true)
+  assert.strictEqual(instance.data.selectedService.offer_plans.length, 2)
+  assert.strictEqual(instance.data.selectedService.offer_plans[1].benefits[1], '送100话费')
+  assert.strictEqual(instance.data.selectedService.contacts.length, 2)
+  assert.deepStrictEqual(instance.data.selectedService.contacts.map(item => item.label), ['微信号', 'QQ 号'])
+  instance.onCopyContact({ currentTarget: { dataset: { type: 'qq' } } })
+  assert.deepStrictEqual(clipboardCalls, ['12345678', '87654321'])
+  instance.onCopyContact({ currentTarget: { dataset: { type: 'wechat' } } })
+  assert.deepStrictEqual(clipboardCalls, ['12345678', '87654321', 'njust_service'])
 
   instance.onCloseSheet()
   assert.strictEqual(instance.data.showSheet, false)

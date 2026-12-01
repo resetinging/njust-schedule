@@ -53,8 +53,8 @@ async function check(name, fn) {
 ;(async () => {
   const api = require(path.join(ROOT, 'utils', 'api'))
 
-  await check('导出 66 个接口(含校园服务、通识大纲、信息中心、图书馆库存与使用统计)', () => {
-    assert.strictEqual(Object.keys(api).length, 66, Object.keys(api).join(','))
+  await check('导出 73 个接口(含复习资料、课表自定义、教室课表与使用统计)', () => {
+    assert.strictEqual(Object.keys(api).length, 73, Object.keys(api).join(','))
     assert.strictEqual(typeof api.testConnection, 'function')
     assert.strictEqual(typeof api.searchAuditCourses, 'function')
     assert.strictEqual(typeof api.listAuditOptions, 'function')
@@ -65,6 +65,14 @@ async function check(name, fn) {
     assert.strictEqual(typeof api.getContentBoard, 'function')
     assert.strictEqual(typeof api.getGeneralEducationCourses, 'function')
     assert.strictEqual(typeof api.getGeneralEducationSyllabus, 'function')
+    assert.strictEqual(typeof api.getCourseCategories, 'function')
+    assert.strictEqual(typeof api.getClassroomBuildings, 'function')
+    assert.strictEqual(typeof api.getClassroomSchedule, 'function')
+    assert.strictEqual(typeof api.getScheduleCustomizations, 'function')
+    assert.strictEqual(typeof api.saveScheduleCustomizations, 'function')
+    assert.strictEqual(typeof api.listCampusMaterials, 'function')
+    assert.strictEqual(typeof api.getCampusMaterialMeta, 'function')
+    assert.strictEqual(typeof api.getCampusMaterial, 'function')
     assert.strictEqual(typeof api.searchLibraryBooks, 'function')
     assert.strictEqual(typeof api.getLibraryBookItems, 'function')
   })
@@ -206,6 +214,21 @@ async function check(name, fn) {
     assert.ok(r && r.ok === true)
     assert.strictEqual(called, 1)
     storage.setOffline(false)
+  })
+  await check('课表自定义冲突保留 409 版本数据供前端刷新', async () => {
+    storage.setOffline(false)
+    storage.set('token', 'tok-conflict')
+    stubBoth((o) => o.success({
+      statusCode: 409,
+      data: {
+        success: false, message: '已被其他设备修改', version: 7,
+        custom_courses: [], overrides: {}
+      }
+    }))
+    const r = await api.saveScheduleCustomizations({ base_version: 6, semester: '2026-2027-1' })
+    assert.strictEqual(r.success, false)
+    assert.strictEqual(r.status_code, 409)
+    assert.strictEqual(r.version, 7)
   })
 
   console.log('\n' + '='.repeat(52))

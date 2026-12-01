@@ -19,9 +19,11 @@ const subscribe = require('./api/subscribe')
 const audit = require('./api/audit')
 const sync = require('./api/sync')
 const analytics = require('./api/analytics')
+const scheduleCustomization = require('./api/schedule-customization')
+const campusMaterials = require('./api/campus-materials')
 
 const api = Object.assign({}, core, auth, schedule, exams, grades, evalApi,
   feedback, settings, freeclass, gallery, library, refresh, study, subscribe, audit,
-  campusServices, sync, analytics)
+  campusServices, sync, analytics, scheduleCustomization, campusMaterials)
 delete api.TOKEN_KEY   // 内部常量不对外暴露(保持旧版接口集合)
 module.exports = api

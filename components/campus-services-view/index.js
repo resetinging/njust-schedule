@@ -1,5 +1,4 @@
 const api = require('../../utils/api')
-const storage = require('../../utils/storage')
 const analytics = require('../../utils/analytics')
 
 const CATEGORIES = [
@@ -24,20 +23,6 @@ const CAMPUS_MAP = {
 
 const listCache = Object.create(null)
 const LIST_CACHE_TTL = 60 * 1000
-
-function validPhone(value) {
-  return /^1[3-9][0-9]{9}$/.test(String(value || '').replace(/[\s-]/g, ''))
-}
-
-function validWechat(value) {
-  return /^[A-Za-z0-9][A-Za-z0-9_-]{2,39}$/.test(String(value || '').trim())
-}
-
-function canTryLead() {
-  return storage.hasSession() || !!(
-    storage.getStudentId() && storage.get('saved_password', '')
-  )
-}
 
 Component({
   options: { styleIsolation: 'apply-shared' },
@@ -64,35 +49,56 @@ Component({
     selectedService: null,
     detailLoading: false,
     detailError: '',
+    serviceDetailExpanded: false,
 
-    contactType: 'phone',
-    contact: '',
-    note: '',
-    consent: false,
-    submitting: false,
-    submitError: ''
+    materialQuery: '',
+    materialColleges: [],
+    materialMajors: [],
+    materialCollegeOptions: [],
+    materialMajorOptions: [],
+    materials: [],
+    materialTotal: 0,
+    materialPage: 1,
+    materialHasMore: false,
+    materialLoading: false,
+    materialLoaded: false,
+    materialError: '',
+    materialContact: null,
+    showMaterialSheet: false,
+    selectedMaterial: null,
+    materialDetailLoading: false,
+    materialDetailError: ''
   },
 
   lifetimes: {
     attached() {
       this._listSeq = 0
       this._detailSeq = 0
-      this._leadSeq = 0
     },
     detached() {
       this._listSeq = (this._listSeq || 0) + 1
       this._detailSeq = (this._detailSeq || 0) + 1
-      this._leadSeq = (this._leadSeq || 0) + 1
+      this._materialSeq = (this._materialSeq || 0) + 1
+      this._materialDetailSeq = (this._materialDetailSeq || 0) + 1
+      if (this._materialTimer) clearTimeout(this._materialTimer)
     }
   },
 
   methods: {
     activate() {
+      if (this.data.activeCategory === 'materials') {
+        if (!this.data.materialLoaded || this.data.materialError) {
+          this.loadMaterialMeta()
+          this.loadCampusMaterials(true)
+        }
+        return
+      }
       if (!this.data.loaded || this.data.errorMsg) this.loadServices(true)
     },
 
     onBack() {
       this._closeSheet()
+      this.onCloseMaterialSheet()
       this.triggerEvent('close')
     },
 
@@ -100,14 +106,22 @@ Component({
       const category = e.currentTarget.dataset.category || CATEGORIES[0].key
       if (category === this.data.activeCategory) return
       this.setData({ activeCategory: category })
+      this._closeSheet()
+      this.onCloseMaterialSheet()
       analytics.featureAction('services', 'services', {
         action: 'category',
         kind: category
       })
-      this.loadServices(true)
+      if (category === 'materials') {
+        this.loadMaterialMeta()
+        this.loadCampusMaterials(true)
+      } else {
+        this.loadServices(true)
+      }
     },
 
     loadServices(reset) {
+      if (this.data.activeCategory === 'materials') return Promise.resolve()
       const category = this.data.activeCategory || CATEGORIES[0].key
       const page = reset ? 1 : this.data.page + 1
       const cacheKey = category
@@ -183,16 +197,53 @@ Component({
       const category = CATEGORY_MAP[value.category] || {
         label: '校园服务', icon: 'grid', tone: 'brand'
       }
+      const contacts = []
+      const addContact = (type, contactValue) => {
+        const normalizedType = String(type || '')
+        const normalizedValue = String(contactValue || '').trim()
+        if (!normalizedValue) return
+        contacts.push({
+          key: contacts.length + ':' + normalizedType + ':' + normalizedValue,
+          type: normalizedType,
+          label: normalizedType === 'qq' ? 'QQ 号' : '微信号',
+          value: normalizedValue,
+          actionLabel: normalizedType === 'qq' ? '复制 QQ 号' : '复制微信号'
+        })
+      }
+      addContact(value.contact_type, value.contact_value)
+      addContact(value.secondary_contact_type, value.secondary_contact_value)
+      const isConsultation = value.category === 'graduate' || value.category === 'exam'
+      const detailLines = String(value.details || value.summary || '')
+        .split(/\r?\n/)
+        .map(line => line.trim())
+        .filter(Boolean)
       return Object.assign({}, value, {
         categoryLabel: category.label,
         categoryIcon: category.icon,
         categoryTone: category.tone,
         campusText: CAMPUS_MAP[value.campus_scope] || '全部校区',
-        validityText: value.end_date ? '有效至 ' + value.end_date : '长期有效'
+        validityText: value.end_date ? '有效至 ' + value.end_date : '长期有效',
+        contactTypeLabel: value.contact_type === 'qq' ? 'QQ 号' : '微信号',
+        contactActionLabel: value.contact_type === 'qq' ? '复制 QQ 号' : '复制微信号',
+        contacts,
+        isOperator: value.category === 'operator',
+        isConsultation,
+        detailLines,
+        previewDetailLines: detailLines.slice(0, 4),
+        hasMoreDetailLines: detailLines.length > 4,
+        offer_plans: (value.offer_plans || []).map(plan => Object.assign({}, plan, {
+          benefits: Array.isArray(plan && plan.benefits) ? plan.benefits.slice() : []
+        }))
       })
     },
 
     onRefresh() {
+      if (this.data.activeCategory === 'materials') {
+        if (this.data.materialLoading) return
+        this.loadMaterialMeta()
+        this.loadCampusMaterials(true)
+        return
+      }
       if (this.data.loading) return
       delete listCache[this.data.activeCategory || CATEGORIES[0].key]
       this.loadServices(true)
@@ -203,7 +254,174 @@ Component({
     },
 
     onScrollToLower() {
+      if (this.data.activeCategory === 'materials') {
+        if (!this.data.materialLoading && this.data.materialHasMore) this.loadCampusMaterials(false)
+        return
+      }
       if (!this.data.loading && this.data.hasMore) this.loadServices(false)
+    },
+
+    onMaterialInput(e) {
+      this.setData({ materialQuery: String(e.detail.value || '') })
+      if (this._materialTimer) clearTimeout(this._materialTimer)
+      this._materialTimer = setTimeout(() => this.loadCampusMaterials(true), 280)
+    },
+
+    onClearMaterialSearch() {
+      if (this._materialTimer) clearTimeout(this._materialTimer)
+      this.setData({ materialQuery: '' })
+      this.loadCampusMaterials(true)
+    },
+
+    onMaterialCollegeTap(e) {
+      const value = String(e.currentTarget.dataset.value || '')
+      const selected = value
+        ? (this.data.materialColleges.includes(value)
+          ? this.data.materialColleges.filter(item => item !== value)
+          : this.data.materialColleges.concat(value))
+        : []
+      this.setData({
+        materialColleges: selected,
+        materialCollegeOptions: this.data.materialCollegeOptions.map(item =>
+          Object.assign({}, item, { active: selected.includes(item.value) }))
+      })
+      this.loadCampusMaterials(true)
+    },
+
+    onMaterialMajorTap(e) {
+      const value = String(e.currentTarget.dataset.value || '')
+      const selected = value
+        ? (this.data.materialMajors.includes(value)
+          ? this.data.materialMajors.filter(item => item !== value)
+          : this.data.materialMajors.concat(value))
+        : []
+      this.setData({
+        materialMajors: selected,
+        materialMajorOptions: this.data.materialMajorOptions.map(item =>
+          Object.assign({}, item, { active: selected.includes(item.value) }))
+      })
+      this.loadCampusMaterials(true)
+    },
+
+    loadMaterialMeta() {
+      return api.getCampusMaterialMeta().then(res => {
+        if (!res || !res.success) return
+        this.setData({
+          materialCollegeOptions: (res.colleges || []).map(item => Object.assign({}, item, {
+            active: this.data.materialColleges.includes(item.value)
+          })),
+          materialMajorOptions: (res.majors || []).map(item => Object.assign({}, item, {
+            active: this.data.materialMajors.includes(item.value)
+          })),
+          materialContact: res.contact || null
+        })
+      }).catch(() => {})
+    },
+
+    loadCampusMaterials(reset) {
+      const page = reset ? 1 : this.data.materialPage + 1
+      const seq = (this._materialSeq = (this._materialSeq || 0) + 1)
+      this.setData({
+        materialLoading: true,
+        materialError: '',
+        materialLoaded: reset ? false : this.data.materialLoaded,
+        materials: reset ? [] : this.data.materials
+      })
+      const params = {
+        page,
+        page_size: 30
+      }
+      if (this.data.materialQuery.trim()) params.q = this.data.materialQuery.trim()
+      if (this.data.materialColleges.length) params.colleges = JSON.stringify(this.data.materialColleges)
+      if (this.data.materialMajors.length) params.majors = JSON.stringify(this.data.materialMajors)
+      return api.listCampusMaterials(params).then(res => {
+        if (seq !== this._materialSeq) return
+        if (!res || !res.success) {
+          this.setData({
+            materialLoading: false,
+            materialError: (res && res.message) || '复习资料加载失败'
+          })
+          return
+        }
+        const incoming = (res.materials || []).map(this._decorateMaterial)
+        this.setData({
+          materials: reset ? incoming : this.data.materials.concat(incoming),
+          materialTotal: Number(res.total) || 0,
+          materialPage: page,
+          materialHasMore: !!res.has_more,
+          materialLoading: false,
+          materialLoaded: true,
+          materialError: ''
+        })
+      }).catch(() => {
+        if (seq !== this._materialSeq) return
+        this.setData({ materialLoading: false, materialError: '网络异常，请稍后再试' })
+      })
+    },
+
+    _decorateMaterial(item) {
+      const price = Number(item && item.price_cents || 0) / 100
+      return Object.assign({}, item, {
+        priceText: Number.isInteger(price) ? price + ' 元' : price.toFixed(2) + ' 元',
+        collegeText: (item.college_tags || []).join(' / '),
+        majorText: (item.major_tags || []).join(' / ')
+      })
+    },
+
+    onOpenMaterial(e) {
+      const id = String(e.currentTarget.dataset.id || '')
+      const summary = this.data.materials.find(item => item.id === id)
+      if (!id || !summary) return
+      const seq = (this._materialDetailSeq = (this._materialDetailSeq || 0) + 1)
+      this.setData({
+        showMaterialSheet: true,
+        selectedMaterial: summary,
+        materialDetailLoading: true,
+        materialDetailError: ''
+      })
+      this._syncPopupState(true)
+      analytics.featureAction('services', 'services', { action: 'material_open', kind: 'materials' })
+      api.getCampusMaterial(id).then(res => {
+        if (seq !== this._materialDetailSeq) return
+        if (!res || !res.success) {
+          this.setData({
+            materialDetailLoading: false,
+            materialDetailError: (res && res.message) || '资料详情加载失败'
+          })
+          return
+        }
+        this.setData({
+          selectedMaterial: this._decorateMaterial(res.material || summary),
+          materialContact: res.contact || this.data.materialContact,
+          materialDetailLoading: false,
+          materialDetailError: ''
+        })
+      }).catch(() => {
+        if (seq !== this._materialDetailSeq) return
+        this.setData({ materialDetailLoading: false, materialDetailError: '网络异常，请稍后再试' })
+      })
+    },
+
+    onCloseMaterialSheet() {
+      if (!this.data.showMaterialSheet) return
+      this._materialDetailSeq = (this._materialDetailSeq || 0) + 1
+      this.setData({ showMaterialSheet: false, materialDetailLoading: false, materialDetailError: '' })
+      this._syncPopupState(false)
+    },
+
+    onMaterialSheetVisibleChange(e) {
+      if (!(e && e.detail && e.detail.visible)) this.onCloseMaterialSheet()
+    },
+
+    onCopyMaterialContact(e) {
+      const contact = this.data.materialContact
+      const type = String(e.currentTarget.dataset.type || '')
+      const value = contact && (type === 'qq' ? contact.qq : contact.wechat)
+      if (!value) return
+      wx.setClipboardData({
+        data: value,
+        fail: () => wx.showToast({ title: '复制失败', icon: 'none' })
+      })
     },
 
     onOpenService(e) {
@@ -218,8 +436,7 @@ Component({
         selectedService: summary,
         detailLoading: true,
         detailError: '',
-        submitting: false,
-        submitError: ''
+        serviceDetailExpanded: false
       })
       this._syncPopupState(true)
       analytics.featureAction('services', 'services', {
@@ -266,13 +483,11 @@ Component({
     _closeSheet() {
       if (!this.data.showSheet) return
       this._detailSeq = (this._detailSeq || 0) + 1
-      this._leadSeq = (this._leadSeq || 0) + 1
       this.setData({
         showSheet: false,
         detailLoading: false,
         detailError: '',
-        submitting: false,
-        submitError: ''
+        serviceDetailExpanded: false
       })
       this._syncPopupState(false)
     },
@@ -281,95 +496,33 @@ Component({
       this.triggerEvent('popupstate', { open: !!open })
     },
 
-    onStartLead() {
-      if (!this.data.selectedService) return
-      if (!canTryLead()) {
-        analytics.featureAction('services', 'services', { action: 'login_required' })
-        this._closeSheet()
-        this.triggerEvent('login')
+    onCopyContact(e) {
+      const service = this.data.selectedService
+      const type = String((e && e.currentTarget && e.currentTarget.dataset.type) || '')
+      const contacts = (service && service.contacts) || []
+      const contact = type
+        ? contacts.find(item => item.type === type)
+        : contacts[0]
+      const value = String((contact && contact.value) || '').trim()
+      if (!value) {
+        wx.showToast({ title: '联系方式暂未配置', icon: 'none' })
         return
       }
-      this.setData({
-        sheetMode: 'lead',
-        contactType: 'phone',
-        contact: '',
-        note: '',
-        consent: false,
-        submitting: false,
-        submitError: ''
-      })
-      analytics.featureAction('services', 'services', { action: 'lead_open' })
-    },
-
-    onBackToDetail() {
-      if (this.data.submitting) return
-      this.setData({ sheetMode: 'detail', submitError: '' })
-    },
-
-    onContactTypeTap(e) {
-      const type = e.currentTarget.dataset.type
-      if (type !== 'phone' && type !== 'wechat') return
-      this.setData({ contactType: type, contact: '', submitError: '' })
-    },
-
-    onContactInput(e) {
-      this.setData({ contact: (e.detail && e.detail.value) || '', submitError: '' })
-    },
-
-    onNoteInput(e) {
-      this.setData({ note: (e.detail && e.detail.value) || '' })
-    },
-
-    onToggleConsent() {
-      this.setData({ consent: !this.data.consent, submitError: '' })
-    },
-
-    onSubmitLead() {
-      if (this.data.submitting || !this.data.selectedService) return
-      const contact = String(this.data.contact || '').trim()
-      if (this.data.contactType === 'phone' ? !validPhone(contact) : !validWechat(contact)) {
-        this.setData({
-          submitError: this.data.contactType === 'phone'
-            ? '请输入有效的 11 位手机号'
-            : '微信号需为 3-40 位字母、数字、下划线或短横线'
-        })
-        return
-      }
-      if (!this.data.consent) {
-        this.setData({ submitError: '请先同意将联系方式提供给该服务商' })
-        return
-      }
-      const seq = (this._leadSeq || 0) + 1
-      this._leadSeq = seq
-      this.setData({ submitting: true, submitError: '' })
-      api.submitCampusServiceLead(this.data.selectedService.id, {
-        contactType: this.data.contactType,
-        contact,
-        note: String(this.data.note || '').trim(),
-        consent: true
-      }).then((res) => {
-        if (seq !== this._leadSeq) return
-        if (!res || res.success === false) {
-          if (res && res.offline) {
-            this._closeSheet()
-            this.triggerEvent('login')
-            return
-          }
-          this.setData({
-            submitting: false,
-            submitError: (res && res.message) || '咨询提交失败，请稍后再试'
-          })
-          return
+      wx.setClipboardData({
+        data: value,
+        fail: () => {
+          wx.showToast({ title: '复制失败，请长按号码复制', icon: 'none' })
         }
-        this.setData({ submitting: false, sheetMode: 'success' })
-        analytics.featureAction('services', 'services', {
-          action: 'lead_submit',
-          kind: this.data.selectedService.category || 'unknown'
-        })
-      }).catch(() => {
-        if (seq !== this._leadSeq) return
-        this.setData({ submitting: false, submitError: '网络异常，请稍后再试' })
       })
+      analytics.featureAction('services', 'services', {
+        action: 'contact_copy',
+        kind: contact.type || 'unknown'
+      })
+    },
+
+    onToggleServiceDetail() {
+      if (!this.data.selectedService || !this.data.selectedService.hasMoreDetailLines) return
+      this.setData({ serviceDetailExpanded: !this.data.serviceDetailExpanded })
     }
   }
 })

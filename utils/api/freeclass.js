@@ -15,6 +15,22 @@ function getFreeClassrooms(opts) {
   return request('GET', '/api/free-classrooms', params)
 }
 
-/** 提交问题反馈(类型: suggest 功能建议 | bug 问题 | other 其他; 服务端 10 秒限流) */
+function getClassroomBuildings(opts) {
+  const o = opts || {}
+  const params = {}
+  if (o.campus) params.campus = o.campus
+  if (o.semester) params.semester = o.semester
+  return request('GET', '/api/classroom-buildings', params)
+}
 
-module.exports = { getFreeClassrooms }
+function getClassroomSchedule(opts) {
+  const o = opts || {}
+  const params = {}
+  ;['campus', 'semester', 'building', 'building_id', 'room', 'week', 'jc1', 'jc2']
+    .forEach(key => {
+      if (o[key] !== undefined && o[key] !== null && o[key] !== '') params[key] = o[key]
+    })
+  return request('GET', '/api/classroom-schedule', params)
+}
+
+module.exports = { getFreeClassrooms, getClassroomBuildings, getClassroomSchedule }
