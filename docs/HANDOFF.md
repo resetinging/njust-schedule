@@ -11,7 +11,7 @@
 ### Server
 
 - 当前分支：`server`
-- 当前 HEAD：`5ac2d31 feat: 完善课表、校园服务与复习资料能力`（已推送 `origin/server`）
+- 当前 HEAD：以 `origin/server` 为准；最近功能提交 `5ac2d31 feat: 完善课表、校园服务与复习资料能力`（已推送）
 - 当前 `server` 工作区已提交并推送本次功能；仅保留 `.tmp/`、`.video-tools/`、`poster/`、`video/`、`audit-no-classroom.csv` 等未跟踪本地产物
 - 2026-11-24 新增校园服务前后端；2026-11-29 改为服务详情直接展示管理员微信号或 QQ 号，停止收集用户联系方式，并新增 `1003_campus_service_contact` 安全迁移
 - 2026-12-01 电话卡新增结构化套餐配置与安全迁移 `1005_campus_service_offer_plans`；随后通过 `1006_campus_service_secondary_contact` 为全部校园服务增加第二联系方式
