@@ -18,6 +18,7 @@ func writeError(w http.ResponseWriter, status int, message string) {
 
 func writeErrorCode(w http.ResponseWriter, status int, code, message string, retryable bool) {
 	w.Header().Set("X-Error-Code", code)
+	w.Header().Set("X-Error-Message", message)
 	payload := map[string]any{
 		"success":   false,
 		"code":      code,

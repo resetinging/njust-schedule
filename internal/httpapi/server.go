@@ -134,15 +134,38 @@ func New(cfg config.Config, db *sql.DB, logger *slog.Logger) (*Server, error) {
 	}
 	s.stage.Store("booting")
 	writeTimeout := serverWriteTimeout(cfg.JWCRequestTimeout)
-	router := webgo.NewRouter(&webgo.Config{
+	router := s.newRouter(&webgo.Config{
 		Host: "", Port: "", ReadTimeout: 15 * time.Second, WriteTimeout: writeTimeout,
-	}, s.routes()...)
+	})
 	s.httpServer = &http.Server{
 		Addr: cfg.Address, Handler: middleware(logger, s, router),
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,
 		WriteTimeout: writeTimeout, IdleTimeout: 90 * time.Second,
 	}
 	return s, nil
+}
+
+func (s *Server) newRouter(cfg *webgo.Config) *webgo.Router {
+	router := webgo.NewRouter(cfg, s.routes()...)
+	router.NotFound = s.notFound
+	router.NotImplemented = s.notImplemented
+	return router
+}
+
+func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/proxy/jw/") {
+		writeErrorCode(w, http.StatusNotFound, "ROUTE_NOT_FOUND", "接口不存在或当前部署版本较旧", false)
+		return
+	}
+	http.NotFound(w, r)
+}
+
+func (s *Server) notImplemented(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/proxy/jw/") {
+		writeErrorCode(w, http.StatusNotImplemented, "METHOD_NOT_ALLOWED", "请求方法不受支持", false)
+		return
+	}
+	http.Error(w, http.StatusText(http.StatusNotImplemented), http.StatusNotImplemented)
 }
 
 func serverWriteTimeout(jwcTimeout time.Duration) time.Duration {

@@ -20,7 +20,9 @@ const requestIDKey contextKey = "request-id"
 
 type statusWriter struct {
 	http.ResponseWriter
-	status int
+	status  int
+	logger  *slog.Logger
+	request *http.Request
 }
 
 func (w *statusWriter) WriteHeader(status int) {
@@ -28,7 +30,34 @@ func (w *statusWriter) WriteHeader(status int) {
 		return
 	}
 	w.status = status
+	w.logError()
 	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *statusWriter) logError() {
+	if w == nil || w.logger == nil || w.request == nil || w.status < http.StatusBadRequest {
+		return
+	}
+	if w.Header().Get("X-Error-Detail-Logged") == "1" {
+		return
+	}
+	level := slog.LevelWarn
+	if w.status >= http.StatusInternalServerError {
+		level = slog.LevelError
+	} else if w.status == http.StatusUnauthorized {
+		level = slog.LevelInfo
+	} else if w.status == statusClientClosedRequest {
+		level = slog.LevelDebug
+	}
+	w.Header().Set("X-Error-Detail-Logged", "1")
+	w.logger.Log(w.request.Context(), level, "请求错误",
+		"rid", w.Header().Get("X-Request-ID"),
+		"method", w.request.Method,
+		"path", w.request.URL.Path,
+		"status", w.status,
+		"code", w.Header().Get("X-Error-Code"),
+		"message", w.Header().Get("X-Error-Message"),
+	)
 }
 
 func (w *statusWriter) Write(data []byte) (int, error) {
@@ -196,17 +225,15 @@ func middleware(logger *slog.Logger, server *Server, next http.Handler) http.Han
 		}
 		ctx := context.WithValue(r.Context(), requestIDKey, rid)
 		compressed := &gzipResponseWriter{ResponseWriter: w, request: r}
-		sw := &statusWriter{ResponseWriter: compressed}
+		sw := &statusWriter{ResponseWriter: compressed, logger: logger, request: r}
 
 		defer func() {
 			if recovered := recover(); recovered != nil {
 				logger.Error("请求处理发生 panic", "rid", rid, "error", recovered,
 					"stack", string(debug.Stack()))
+				sw.Header().Set("X-Error-Detail-Logged", "1")
 				if sw.status == 0 {
-					writeJSON(sw, http.StatusInternalServerError, map[string]any{
-						"error": "服务器内部错误",
-						"rid":   rid,
-					})
+					writeErrorCode(sw, http.StatusInternalServerError, "INTERNAL_ERROR", "服务器内部错误", true)
 				}
 			}
 			if err := compressed.close(); err != nil {
@@ -239,6 +266,10 @@ func middleware(logger *slog.Logger, server *Server, next http.Handler) http.Han
 			}
 			if code := strings.TrimSpace(sw.Header().Get("X-Error-Code")); code != "" {
 				attrs = append(attrs, "code", code)
+			}
+			if sw.Header().Get("X-Error-Detail-Logged") == "1" {
+				level = slog.LevelDebug
+				message = "请求摘要"
 			}
 			logger.Log(r.Context(), level, message, attrs...)
 			server.recordRequest(r, status, elapsed)

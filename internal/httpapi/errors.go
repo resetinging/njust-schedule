@@ -114,6 +114,7 @@ func looksLikeBadResponse(err error) bool {
 func (s *Server) writeJWCError(w http.ResponseWriter, r *http.Request, err error, fallback string) {
 	spec := classifyJWCError(err, fallback)
 	s.logJWCError(r, err, spec, fallback)
+	w.Header().Set("X-Error-Detail-Logged", "1")
 	writeErrorCode(w, spec.Status, spec.Code, spec.Message, spec.Retryable)
 }
 
@@ -122,7 +123,9 @@ func (s *Server) logJWCError(r *http.Request, err error, spec errorSpec, operati
 		return
 	}
 	level := slog.LevelWarn
-	if spec.Status == http.StatusUnauthorized || spec.Status == statusClientClosedRequest {
+	if spec.Status == http.StatusUnauthorized {
+		level = slog.LevelInfo
+	} else if spec.Status == statusClientClosedRequest {
 		level = slog.LevelDebug
 	}
 	attrs := []any{

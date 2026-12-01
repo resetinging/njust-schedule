@@ -38,7 +38,9 @@ func TestMissingToken401LogsAsUnauthenticatedRequest(t *testing.T) {
 	if recorder.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
 	}
-	if !strings.Contains(logs.String(), "未认证或会话失效") || strings.Contains(logs.String(), "请求异常") {
+	if !strings.Contains(logs.String(), "请求错误") ||
+		!strings.Contains(logs.String(), "code=UNAUTHORIZED") ||
+		!strings.Contains(logs.String(), "level=INFO") {
 		t.Fatalf("unexpected log: %s", logs.String())
 	}
 }

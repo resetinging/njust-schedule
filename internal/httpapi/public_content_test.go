@@ -34,7 +34,7 @@ func TestStaticFileServesUnicodeNameAndRejectsTraversal(t *testing.T) {
 		t.Fatal(err)
 	}
 	server := &Server{cfg: config.Config{StaticDir: root}}
-	router := webgo.NewRouter(&webgo.Config{}, server.routes()...)
+	router := server.newRouter(&webgo.Config{})
 	httpServer := httptest.NewServer(router)
 	defer httpServer.Close()
 

@@ -24,7 +24,7 @@ import (
 
 func testHandler(t *testing.T, server *Server) http.Handler {
 	t.Helper()
-	router := webgo.NewRouter(&webgo.Config{}, server.routes()...)
+	router := server.newRouter(&webgo.Config{})
 	return middleware(server.logger, server, router)
 }
 
@@ -41,6 +41,40 @@ func TestClientIPUsesTrustedProxyHops(t *testing.T) {
 	request.Header.Set("X-Real-IP", "198.51.100.9")
 	if got := server.clientIP(request); got != "198.51.100.9" {
 		t.Fatalf("fallback client IP = %q", got)
+	}
+}
+
+func TestUnknownAPIRouteUsesStandardError(t *testing.T) {
+	server := &Server{logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	handler := testHandler(t, server)
+	request := httptest.NewRequest(http.MethodGet, "/api/not-a-route", nil)
+	request.Header.Set("X-Request-ID", "route-not-found")
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusNotFound {
+		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+	body := recorder.Body.String()
+	if !strings.Contains(body, `"code":"ROUTE_NOT_FOUND"`) ||
+		!strings.Contains(body, `"rid":"route-not-found"`) {
+		t.Fatalf("unexpected body: %s", body)
+	}
+}
+
+func TestUnsupportedAPIMethodUsesStandardError(t *testing.T) {
+	server := &Server{logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	handler := testHandler(t, server)
+	request := httptest.NewRequest(http.MethodPatch, "/api/exams", nil)
+	request.Header.Set("X-Request-ID", "method-not-allowed")
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusNotImplemented {
+		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+	body := recorder.Body.String()
+	if !strings.Contains(body, `"code":"METHOD_NOT_ALLOWED"`) ||
+		!strings.Contains(body, `"rid":"method-not-allowed"`) {
+		t.Fatalf("unexpected body: %s", body)
 	}
 }
 
