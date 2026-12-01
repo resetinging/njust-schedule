@@ -2,7 +2,7 @@
 
 > 状态：现行文档索引
 
-> 最后整理：2026-11-30
+> 最后整理：2026-12-01
 >
 > Agent 接手时按以下顺序阅读：仓库 `AGENTS.md` → 本文 → `HANDOFF.md` → 当前架构 → 对应领域文档。
 
@@ -50,6 +50,7 @@
 | [competition-announcement-integration-2026-11-01.md](product/competition-announcement-integration-2026-11-01.md) | 现行 | 竞赛公告官方源核验、管理员维护、后台校验与信息中心竞赛 Tab |
 | [schedule-features-2026-11-30.md](product/schedule-features-2026-11-30.md) | 现行 | 已修课程汇总、教室整周课表、课程覆盖备注与 ICS 导出 |
 | [review-materials-library-2026-11-30.md](product/review-materials-library-2026-11-30.md) | 现行 | 资料主数据、学院/专业标签检索、价格与微信/QQ 联系方式 |
+| [api-error-standard-2026-12-01.md](product/api-error-standard-2026-12-01.md) | 现行 | 教务与公共上游错误码、状态码、日志和兼容约定 |
 | [campus-services-backend-2026-11-24.md](product/campus-services-backend-2026-11-24.md) | 现行 | 校园服务后端、直联联系方式、管理后台与迁移 |
 | [campus-services-frontend-2026-11-24.md](product/campus-services-frontend-2026-11-24.md) | 现行 | 校园服务入口、服务簿、详情与微信号/QQ 号复制 |
 | [partner-preview-account-2026-11-24.md](product/partner-preview-account-2026-11-24.md) | 现行 | 合作商共享登录、固定验收账号和空数据边界 |

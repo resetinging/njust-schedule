@@ -17,7 +17,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/resetinging/njust-schedule/internal/jwc"
 	"github.com/resetinging/njust-schedule/internal/session"
 )
 
@@ -430,20 +429,6 @@ func (s *Server) clientIP(r *http.Request) string {
 		return host
 	}
 	return r.RemoteAddr
-}
-
-func mapJWCError(w http.ResponseWriter, err error, fallback string) {
-	switch {
-	case errors.Is(err, jwc.ErrSessionExpired):
-		writeError(w, http.StatusUnauthorized, "教务会话已失效，请重新登录")
-	case errors.Is(err, jwc.ErrCaptchaRequired):
-		writeError(w, http.StatusUnauthorized, "智慧理工要求验证码，请改用二维码登录")
-	default:
-		if fallback == "" {
-			fallback = "教务请求失败，请稍后重试"
-		}
-		writeError(w, http.StatusBadGateway, fallback)
-	}
 }
 
 func (s *Server) semesterFor(r *http.Request, sess *session.Session) string {

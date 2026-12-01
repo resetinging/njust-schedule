@@ -260,7 +260,7 @@ func (s *Server) semesters(w http.ResponseWriter, r *http.Request) {
 	if sess, ok := s.session(r); ok && isGraduate(sess) {
 		payload, err := s.graduateCourses(r.Context(), sess, false)
 		if err != nil {
-			mapJWCError(w, err, "获取研究生学期列表失败")
+			s.writeJWCError(w, r, err, "获取研究生学期列表失败")
 			return
 		}
 		semesters, _ := payload["semesters"].([]string)

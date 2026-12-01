@@ -35,6 +35,7 @@ const (
 var (
 	ErrSessionExpired  = errors.New("会话已过期，请重新登录")
 	ErrCaptchaRequired = errors.New("智慧理工要求验证码，请改用二维码登录")
+	ErrBadResponse     = errors.New("教务响应格式异常")
 )
 
 type Client struct {
@@ -144,13 +145,17 @@ func readResponse(resp *http.Response) ([]byte, error) {
 		return nil, err
 	}
 	if len(raw) > maxResponseBody {
-		return nil, fmt.Errorf("教务响应超过 %d MiB 上限", maxResponseBody>>20)
+		return nil, fmt.Errorf("%w: 响应超过 %d MiB 上限", ErrBadResponse, maxResponseBody>>20)
 	}
 	return raw, nil
 }
 
 func parseDocument(raw []byte) (*goquery.Document, error) {
-	return goquery.NewDocumentFromReader(strings.NewReader(string(raw)))
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(string(raw)))
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrBadResponse, err)
+	}
+	return doc, nil
 }
 
 func selectedForm(doc *goquery.Document, selector string) (string, url.Values, bool) {
@@ -347,10 +352,10 @@ func (c *Client) JSON(ctx context.Context, method, rawURL string, form url.Value
 		return ErrSessionExpired
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("教务返回 HTTP %d", resp.StatusCode)
+		return &HTTPStatusError{Status: resp.StatusCode, Message: fmt.Sprintf("教务返回 HTTP %d", resp.StatusCode)}
 	}
 	if err := json.Unmarshal(raw, target); err != nil {
-		return fmt.Errorf("解析教务 JSON: %w", err)
+		return fmt.Errorf("%w: 解析 JSON 失败", ErrBadResponse)
 	}
 	return nil
 }

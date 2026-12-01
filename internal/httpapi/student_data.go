@@ -36,7 +36,7 @@ func (s *Server) courses(w http.ResponseWriter, r *http.Request) {
 	if isGraduate(sess) {
 		payload, err := s.graduateCourses(r.Context(), sess, false)
 		if err != nil {
-			mapJWCError(w, err, "获取研究生课表失败")
+			s.writeJWCError(w, r, err, "获取研究生课表失败")
 			return
 		}
 		writeJSON(w, http.StatusOK, payload)
@@ -84,7 +84,7 @@ func (s *Server) exams(w http.ResponseWriter, r *http.Request) {
 	if isGraduate(sess) {
 		payload, err := s.graduateTable(r.Context(), sess, "exams", false)
 		if err != nil {
-			mapJWCError(w, err, "获取研究生考试失败")
+			s.writeJWCError(w, r, err, "获取研究生考试失败")
 			return
 		}
 		writeJSON(w, http.StatusOK, payload)
@@ -122,7 +122,7 @@ func (s *Server) refreshSchedule(w http.ResponseWriter, r *http.Request) {
 	if isGraduate(sess) {
 		payload, err := s.graduateCourses(r.Context(), sess, true)
 		if err != nil {
-			mapJWCError(w, err, "获取研究生课表失败")
+			s.writeJWCError(w, r, err, "获取研究生课表失败")
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "count": payload["count"], "semester": payload["semester"]})
@@ -146,7 +146,7 @@ func (s *Server) refreshSchedule(w http.ResponseWriter, r *http.Request) {
 		return values, s.store.SetUserSetting(ctx, sess.StudentID, "semester", semester)
 	})
 	if err != nil {
-		mapJWCError(w, err, "获取课表失败")
+		s.writeJWCError(w, r, err, "获取课表失败")
 		return
 	}
 	s.cacheDeletePrefix(sess.StudentID + ":")
@@ -173,7 +173,7 @@ func (s *Server) refreshExams(w http.ResponseWriter, r *http.Request) {
 	if isGraduate(sess) {
 		payload, err := s.graduateTable(r.Context(), sess, "exams", true)
 		if err != nil {
-			mapJWCError(w, err, "获取研究生考试失败")
+			s.writeJWCError(w, r, err, "获取研究生考试失败")
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "refreshed": true, "count": payload["count"]})
@@ -194,7 +194,7 @@ func (s *Server) refreshExams(w http.ResponseWriter, r *http.Request) {
 		return values, s.store.ReplaceExams(ctx, sess.StudentID, semester, values)
 	})
 	if err != nil {
-		mapJWCError(w, err, "获取考试安排失败")
+		s.writeJWCError(w, r, err, "获取考试安排失败")
 		return
 	}
 	if err := s.syncUserReminderTasks(r.Context(), sess.StudentID, semester); err != nil {
@@ -227,12 +227,12 @@ func (s *Server) refreshAll(w http.ResponseWriter, r *http.Request) {
 	if isGraduate(sess) {
 		courses, err := s.graduateCourses(r.Context(), sess, true)
 		if err != nil {
-			mapJWCError(w, err, "获取研究生课表失败")
+			s.writeJWCError(w, r, err, "获取研究生课表失败")
 			return
 		}
 		exams, err := s.graduateTable(r.Context(), sess, "exams", true)
 		if err != nil {
-			mapJWCError(w, err, "获取研究生考试失败")
+			s.writeJWCError(w, r, err, "获取研究生考试失败")
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "semester": courses["semester"], "schedule": refreshPart(courses["count"]), "exams": refreshPart(exams["count"])})
@@ -260,7 +260,7 @@ func (s *Server) refreshAll(w http.ResponseWriter, r *http.Request) {
 		return result, err
 	})
 	if err != nil {
-		mapJWCError(w, err, "刷新课表和考试失败")
+		s.writeJWCError(w, r, err, "刷新课表和考试失败")
 		return
 	}
 	s.cacheDeletePrefix(sess.StudentID + ":")
@@ -311,14 +311,11 @@ func runRefreshAll(
 }
 
 func refreshFailedPart(err error, fallback string) map[string]any {
-	status, message := http.StatusBadGateway, fallback
-	switch {
-	case errors.Is(err, jwc.ErrSessionExpired):
-		status, message = http.StatusUnauthorized, "会话已过期，请重新登录"
-	case errors.Is(err, jwc.ErrCaptchaRequired):
-		status, message = http.StatusUnauthorized, "智慧理工要求验证码，请改用二维码登录"
+	spec := classifyJWCError(err, fallback)
+	return map[string]any{
+		"ok": false, "success": false, "count": 0, "error": spec.Message,
+		"status_code": spec.Status, "code": spec.Code, "retryable": spec.Retryable,
 	}
-	return map[string]any{"ok": false, "success": false, "count": 0, "error": message, "status_code": status}
 }
 
 func refreshMustAbort(err error) bool {
@@ -352,7 +349,7 @@ func (s *Server) grades(w http.ResponseWriter, r *http.Request) {
 	if isGraduate(sess) {
 		payload, err := s.graduateTable(r.Context(), sess, "grades", false)
 		if err != nil {
-			mapJWCError(w, err, "获取研究生成绩失败")
+			s.writeJWCError(w, r, err, "获取研究生成绩失败")
 			return
 		}
 		writeJSON(w, http.StatusOK, payload)
@@ -410,7 +407,7 @@ func (s *Server) refreshGrades(w http.ResponseWriter, r *http.Request) {
 	if isGraduate(sess) {
 		payload, err := s.graduateTable(r.Context(), sess, "grades", true)
 		if err != nil {
-			mapJWCError(w, err, "获取研究生成绩失败")
+			s.writeJWCError(w, r, err, "获取研究生成绩失败")
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "count": payload["count"], "message": fmt.Sprintf("成功获取 %v 条成绩记录", payload["count"])})
@@ -430,7 +427,7 @@ func (s *Server) refreshGrades(w http.ResponseWriter, r *http.Request) {
 		return values, s.store.ReplaceGrades(ctx, sess.StudentID, values)
 	})
 	if err != nil {
-		mapJWCError(w, err, "获取成绩失败")
+		s.writeJWCError(w, r, err, "获取成绩失败")
 		return
 	}
 	terms := map[string]bool{}
@@ -501,7 +498,7 @@ func (s *Server) refreshCET(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, errNoCETScores.Error())
 			return
 		}
-		mapJWCError(w, err, "获取四六级成绩失败")
+		s.writeJWCError(w, r, err, "获取四六级成绩失败")
 		return
 	}
 	if values == nil {
@@ -562,7 +559,7 @@ func (s *Server) refreshEvaluations(w http.ResponseWriter, r *http.Request) {
 		return values, s.store.ReplaceEvaluations(ctx, sess.StudentID, values)
 	})
 	if err != nil {
-		mapJWCError(w, err, "获取评价数据失败")
+		s.writeJWCError(w, r, err, "获取评价数据失败")
 		return
 	}
 	undone := 0

@@ -110,12 +110,12 @@ func (s *Server) generalEducationSyllabus(w http.ResponseWriter, r *http.Request
 			})
 			return
 		}
-		mapJWCError(w, err, "课程大纲获取失败")
+		s.writeJWCError(w, r, err, "课程大纲获取失败")
 		return
 	}
 	raw, err := json.Marshal(detail)
 	if err != nil || len(raw) > 2<<20 {
-		writeError(w, http.StatusBadGateway, "课程大纲内容过大或格式异常")
+		writeErrorCode(w, http.StatusBadGateway, errorCodeJWBadResponse, "课程大纲内容过大或格式异常", true)
 		return
 	}
 	if err = s.store.SaveGeneralEducationDetail(r.Context(), semester, courseCode, string(raw), time.Unix(detail.FetchedAt, 0)); err != nil {

@@ -120,7 +120,7 @@ func (s *Server) librarySearch(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		s.logger.Warn("图书馆检索失败", "field", field.Key, "page", page, "error", err)
-		writeError(w, http.StatusBadGateway, "图书馆检索服务暂时不可用，请稍后再试")
+		writeErrorCode(w, http.StatusBadGateway, "LIBRARY_UPSTREAM_ERROR", "图书馆检索服务暂时不可用，请稍后再试", true)
 		return
 	}
 	storedAt := time.Now()
@@ -192,7 +192,7 @@ func (s *Server) libraryItem(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		s.logger.Warn("图书馆馆藏请求失败", "marc_no", marcNo, "error", err)
-		writeError(w, http.StatusBadGateway, "图书馆馆藏服务暂时不可用，请稍后再试")
+		writeErrorCode(w, http.StatusBadGateway, "LIBRARY_UPSTREAM_ERROR", "图书馆馆藏服务暂时不可用，请稍后再试", true)
 		return
 	}
 	// 成功返回（缓存命中或刚刚抓取成功）都视为新鲜数据；仅在缓存被并发淘汰时用当前时间兜底。

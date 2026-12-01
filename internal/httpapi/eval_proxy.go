@@ -38,7 +38,7 @@ func (s *Server) evalCourses(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := s.evalPage(r, sess, rawPath)
 	if err != nil {
-		s.writeEvalError(w, err, "课程页请求失败")
+		s.writeEvalError(w, r, err, "课程页请求失败")
 		return
 	}
 	title, courses, hidden, err := jwc.ParseEvalCourses(result.Body)
@@ -61,7 +61,7 @@ func (s *Server) evalForm(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := s.evalPage(r, sess, rawPath)
 	if err != nil {
-		s.writeEvalError(w, err, "表单请求失败")
+		s.writeEvalError(w, r, err, "表单请求失败")
 		return
 	}
 	name, hidden, indicators, action, err := jwc.ParseEvalForm(result.Body)
@@ -104,7 +104,7 @@ func (s *Server) submitEval(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		s.writeEvalError(w, err, "提交失败，请稍后重试")
+		s.writeEvalError(w, r, err, "提交失败，请稍后重试")
 		return
 	}
 	message := "已提交（请返回教务确认）"
@@ -159,7 +159,7 @@ func (s *Server) jwProxy(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		s.writeEvalError(w, err, "教务请求失败，请稍后重试")
+		s.writeEvalError(w, r, err, "教务请求失败，请稍后重试")
 		return
 	}
 	payload := map[string]any{"success": true, "status": result.Status, "content_type": result.ContentType}
@@ -183,7 +183,7 @@ func (s *Server) jwBrowserProxy(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
 		if err := r.ParseForm(); err != nil {
-			http.Error(w, "表单格式错误", http.StatusBadRequest)
+			writeError(w, http.StatusBadRequest, "表单格式错误")
 			return
 		}
 		reader = strings.NewReader(r.PostForm.Encode())
@@ -196,12 +196,7 @@ func (s *Server) jwBrowserProxy(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		var statusErr *jwc.HTTPStatusError
-		if errors.As(err, &statusErr) {
-			http.Error(w, statusErr.Message, statusErr.Status)
-			return
-		}
-		http.Error(w, "教务请求失败，请稍后重试", http.StatusBadGateway)
+		s.writeJWCError(w, r, err, "教务请求失败，请稍后重试")
 		return
 	}
 	w.Header().Set("Content-Security-Policy", "sandbox allow-forms; script-src 'none'; object-src 'none'; base-uri 'none'")
@@ -221,7 +216,7 @@ func (s *Server) jwBrowserProxy(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data)
 }
 
-func (s *Server) writeEvalError(w http.ResponseWriter, err error, fallback string) {
+func (s *Server) writeEvalError(w http.ResponseWriter, r *http.Request, err error, fallback string) {
 	var statusErr *jwc.HTTPStatusError
 	if errors.As(err, &statusErr) {
 		writeError(w, statusErr.Status, statusErr.Message)
@@ -237,5 +232,5 @@ func (s *Server) writeEvalError(w http.ResponseWriter, err error, fallback strin
 			return
 		}
 	}
-	mapJWCError(w, err, fallback)
+	s.writeJWCError(w, r, err, fallback)
 }

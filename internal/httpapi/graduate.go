@@ -112,7 +112,7 @@ func (s *Server) yjsCourses(w http.ResponseWriter, r *http.Request) {
 	}
 	payload, err := s.graduateCourses(r.Context(), sess, false)
 	if err != nil {
-		mapJWCError(w, err, "获取研究生课表失败")
+		s.writeJWCError(w, r, err, "获取研究生课表失败")
 		return
 	}
 	writeJSON(w, http.StatusOK, payload)
@@ -138,7 +138,7 @@ func (s *Server) yjsTable(w http.ResponseWriter, r *http.Request, kind string) {
 	payload, err := s.graduateTable(r.Context(), sess, kind, false)
 	if err != nil {
 		label := map[string]string{"grades": "成绩", "exams": "考试"}[kind]
-		mapJWCError(w, err, fmt.Sprintf("获取研究生%s失败", label))
+		s.writeJWCError(w, r, err, fmt.Sprintf("获取研究生%s失败", label))
 		return
 	}
 	writeJSON(w, http.StatusOK, payload)

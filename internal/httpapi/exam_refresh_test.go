@@ -110,10 +110,16 @@ func TestRefreshExamsRateLimit(t *testing.T) {
 		},
 	}
 	recorder := httptest.NewRecorder()
+	recorder.Header().Set("X-Request-ID", "exam-rate-limit")
 	request := httptest.NewRequest(http.MethodPost, "/api/refresh-exams", nil)
 	request.Header.Set(tokenHeader, token)
+	request.Header.Set("X-Request-ID", "exam-rate-limit")
 	server.refreshExams(recorder, request)
 	if recorder.Code != http.StatusTooManyRequests {
 		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+	body := recorder.Body.String()
+	if !strings.Contains(body, `"code":"RATE_LIMITED"`) || !strings.Contains(body, `"rid":"exam-rate-limit"`) {
+		t.Fatalf("unexpected rate limit body: %s", body)
 	}
 }

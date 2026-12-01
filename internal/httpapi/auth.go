@@ -185,12 +185,12 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, jwc.ErrCaptchaRequired) {
 			// 需要验证码不代表账号或密码错误，不消耗失败额度。
 			s.logger.Warn("智慧理工验证码登录回退", "sid_prefix", maskedSID(sid), "error", err)
-			writeError(w, http.StatusUnauthorized, jwc.ErrCaptchaRequired.Error())
+			writeErrorCode(w, http.StatusUnauthorized, errorCodeJWCCaptchaRequired, jwc.ErrCaptchaRequired.Error(), false)
 			return
 		}
 		s.recordFailedAttempt(key, sidKey)
 		s.logger.Info("智慧理工登录失败", "sid_prefix", maskedSID(sid), "error", err)
-		writeError(w, http.StatusUnauthorized, "智慧理工登录失败")
+		writeErrorCode(w, http.StatusUnauthorized, "JWC_LOGIN_FAILED", "智慧理工登录失败", false)
 		return
 	}
 	s.clearAttempts(key, sidKey)
@@ -231,11 +231,11 @@ func (s *Server) loginCompat(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, jwc.ErrCaptchaRequired) {
 			s.logger.Warn("智慧理工兼容登录验证码回退", "sid_prefix", maskedSID(sid), "error", err)
-			writeError(w, http.StatusBadRequest, jwc.ErrCaptchaRequired.Error())
+			writeErrorCode(w, http.StatusBadRequest, errorCodeJWCCaptchaRequired, jwc.ErrCaptchaRequired.Error(), false)
 			return
 		}
 		s.recordFailedAttempt(key, sidKey)
-		writeError(w, http.StatusBadRequest, "智慧理工登录失败")
+		writeErrorCode(w, http.StatusBadRequest, "JWC_LOGIN_FAILED", "智慧理工登录失败", false)
 		return
 	}
 	s.clearAttempts(key, sidKey)
@@ -264,7 +264,7 @@ func (s *Server) qrStart(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		s.removeQR(qid, true)
-		mapJWCError(w, err, "申请二维码失败")
+		s.writeJWCError(w, r, err, "申请二维码失败")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -399,7 +399,7 @@ func (s *Server) qrStatus(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		mapJWCError(w, err, "二维码状态查询失败")
+		s.writeJWCError(w, r, err, "二维码状态查询失败")
 		return
 	}
 	if status == "1" {

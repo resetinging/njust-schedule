@@ -1,6 +1,7 @@
 package jwc
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/resetinging/njust-schedule/internal/store"
@@ -37,6 +38,30 @@ func TestParseExamTableAcceptsEmptyStandardTable(t *testing.T) {
 	values, ok := parseExamTable(doc)
 	if !ok || len(values) != 0 {
 		t.Fatalf("parseExamTable() ok=%v len=%d", ok, len(values))
+	}
+}
+
+func TestResolveExamValuesAcceptsValidEmptyHTMLWhenAPIErrors(t *testing.T) {
+	values, err := resolveExamValues(nil, []store.Exam{}, errors.New("教务 JSON 接口异常"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if values == nil || len(values) != 0 {
+		t.Fatalf("values=%#v, want non-nil empty result", values)
+	}
+}
+
+func TestResolveExamValuesDistinguishesFallbacks(t *testing.T) {
+	apiValues := []store.Exam{{CourseName: "高等数学", Date: "2026-12-20"}}
+	values, err := resolveExamValues(apiValues, nil, nil, ErrBadResponse)
+	if err != nil || len(values) != 1 || values[0].CourseName != "高等数学" {
+		t.Fatalf("values=%#v err=%v", values, err)
+	}
+
+	htmlValues := []store.Exam{{CourseName: "大学物理", Date: "2026-12-21"}}
+	values, err = resolveExamValues(nil, htmlValues, errors.New("JSON 异常"), nil)
+	if err != nil || len(values) != 1 || values[0].CourseName != "大学物理" {
+		t.Fatalf("values=%#v err=%v", values, err)
 	}
 }
 

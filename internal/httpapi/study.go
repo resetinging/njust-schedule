@@ -136,7 +136,7 @@ func (s *Server) calendar(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusOK, cached)
 			return
 		}
-		mapJWCError(w, err, "教学周历获取失败")
+		s.writeJWCError(w, r, err, "教学周历获取失败")
 		return
 	}
 	value["success"] = true
@@ -170,7 +170,7 @@ func (s *Server) refreshCalendar(w http.ResponseWriter, r *http.Request) {
 		return fetchErr
 	})
 	if err != nil {
-		mapJWCError(w, err, "教学周历获取失败")
+		s.writeJWCError(w, r, err, "教学周历获取失败")
 		return
 	}
 	value["success"] = true
@@ -307,7 +307,7 @@ func (s *Server) serveUserStudy(w http.ResponseWriter, r *http.Request, key, lab
 			writeJSON(w, http.StatusOK, cached)
 			return
 		}
-		mapJWCError(w, err, label+"获取失败")
+		s.writeJWCError(w, r, err, label+"获取失败")
 		return
 	}
 	value["success"] = true

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -274,6 +275,9 @@ func (s *Server) acquireJWC(ctx context.Context) error {
 	case s.jwcSlots <- struct{}{}:
 		return nil
 	case <-ctx.Done():
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return fmt.Errorf("%w: %v", errJWCConcurrencyLimit, ctx.Err())
+		}
 		return ctx.Err()
 	}
 }

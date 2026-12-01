@@ -233,8 +233,14 @@ func middleware(logger *slog.Logger, server *Server, next http.Handler) http.Han
 				level = slog.LevelInfo
 				message = "慢请求完成"
 			}
-			logger.Log(r.Context(), level, message, "rid", rid, "method", r.Method,
-				"path", r.URL.Path, "status", status, "duration_ms", elapsed.Milliseconds())
+			attrs := []any{
+				"rid", rid, "method", r.Method, "path", r.URL.Path,
+				"status", status, "duration_ms", elapsed.Milliseconds(),
+			}
+			if code := strings.TrimSpace(sw.Header().Get("X-Error-Code")); code != "" {
+				attrs = append(attrs, "code", code)
+			}
+			logger.Log(r.Context(), level, message, attrs...)
 			server.recordRequest(r, status, elapsed)
 		}()
 

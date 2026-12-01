@@ -153,7 +153,7 @@ func (c *Client) coursesHTML(ctx context.Context, semester string) ([]store.Cour
 	}
 	courses := parseScheduleDocument(doc)
 	if len(courses) == 0 {
-		return nil, fmt.Errorf("课表解析为空")
+		return nil, fmt.Errorf("%w: 课表解析为空", ErrBadResponse)
 	}
 	return dedupeCourses(courses), nil
 }
@@ -167,8 +167,12 @@ func (c *Client) Exams(ctx context.Context, semester string) ([]store.Exam, erro
 		apiValues = parseExamItems(apiItems(raw))
 	}
 	htmlValues, htmlErr := c.examsHTML(ctx, semester)
-	if htmlErr == nil && len(htmlValues) > 0 {
-		if len(apiValues) > 0 {
+	return resolveExamValues(apiValues, htmlValues, apiErr, htmlErr)
+}
+
+func resolveExamValues(apiValues, htmlValues []store.Exam, apiErr, htmlErr error) ([]store.Exam, error) {
+	if htmlErr == nil {
+		if len(apiValues) > 0 && len(htmlValues) > 0 {
 			// HTML 页面通常是教务最新安排；JSON 接口用于补充课程、座位等字段。
 			return mergeExamDetails(htmlValues, apiValues), nil
 		}
@@ -264,7 +268,7 @@ func (c *Client) examsHTML(ctx context.Context, semester string) ([]store.Exam, 
 	}
 	values, ok := parseExamTable(doc)
 	if !ok {
-		return nil, fmt.Errorf("考试页面未找到数据表格")
+		return nil, fmt.Errorf("%w: 考试页面未找到数据表格", ErrBadResponse)
 	}
 	return values, nil
 }
