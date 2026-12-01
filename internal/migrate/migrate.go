@@ -3,6 +3,7 @@ package migrate
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sort"
@@ -11,12 +12,19 @@ import (
 )
 
 const (
-	BaselineVersion         = "1000_webgo_schema_v1"
-	generalEducationVersion = "1001_general_education_syllabi"
-	Version                 = "1002_campus_services"
-	generalEducationTable   = "general_education_syllabi"
-	campusServicesTable     = "campus_services"
-	campusServiceLeadsTable = "campus_service_leads"
+	BaselineVersion                      = "1000_webgo_schema_v1"
+	generalEducationVersion              = "1001_general_education_syllabi"
+	campusServicesVersion                = "1002_campus_services"
+	campusServiceContactVersion          = "1003_campus_service_contact"
+	campusMaterialsVersion               = "1004_campus_materials"
+	campusServiceOfferPlansVersion       = "1005_campus_service_offer_plans"
+	campusServiceSecondaryContactVersion = "1006_campus_service_secondary_contact"
+	Version                              = campusServiceSecondaryContactVersion
+	generalEducationTable                = "general_education_syllabi"
+	campusServicesTable                  = "campus_services"
+	campusServiceLeadsTable              = "campus_service_leads"
+	campusMaterialsTable                 = "campus_materials"
+	campusMaterialTagsTable              = "campus_material_tags"
 )
 
 const lockName = "njust_schedule_schema_migration"
@@ -36,6 +44,12 @@ const campusServicesCreateTable = `CREATE TABLE IF NOT EXISTS campus_services (
 	price_label VARCHAR(100) NOT NULL DEFAULT '',
 	campus_scope VARCHAR(20) NOT NULL DEFAULT 'all',
 	qualification_note VARCHAR(200) NOT NULL DEFAULT '',
+	contact_type VARCHAR(16) NOT NULL DEFAULT '',
+	contact_value VARCHAR(120) NOT NULL DEFAULT '',
+	contact_note VARCHAR(100) NOT NULL DEFAULT '',
+	secondary_contact_type VARCHAR(16) NOT NULL DEFAULT '',
+	secondary_contact_value VARCHAR(120) NOT NULL DEFAULT '',
+	offer_plans MEDIUMTEXT NULL,
 	sponsored TINYINT(1) NOT NULL DEFAULT 1,
 	verified TINYINT(1) NOT NULL DEFAULT 0,
 	enabled TINYINT(1) NOT NULL DEFAULT 0,
@@ -64,6 +78,63 @@ const campusServiceLeadsCreateTable = `CREATE TABLE IF NOT EXISTS campus_service
 	expires_at DATETIME NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`
 
+const campusMaterialsCreateTable = `CREATE TABLE IF NOT EXISTS campus_materials (
+	id VARCHAR(64) NOT NULL PRIMARY KEY,
+	name VARCHAR(120) NOT NULL DEFAULT '',
+	description VARCHAR(1000) NOT NULL DEFAULT '',
+	price_cents INT NOT NULL DEFAULT 0,
+	enabled TINYINT(1) NOT NULL DEFAULT 0,
+	sort_order INT NOT NULL DEFAULT 0,
+	created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+	KEY ix_campus_materials_enabled_sort (enabled,sort_order)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`
+
+const campusMaterialTagsCreateTable = `CREATE TABLE IF NOT EXISTS campus_material_tags (
+	id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+	material_id VARCHAR(64) NOT NULL DEFAULT '',
+	tag_type VARCHAR(20) NOT NULL DEFAULT '',
+	tag_value VARCHAR(64) NOT NULL DEFAULT '',
+	UNIQUE KEY uq_campus_material_tag (material_id,tag_type,tag_value),
+	KEY ix_campus_material_tags_lookup (tag_type,tag_value),
+	KEY ix_campus_material_tags_material (material_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`
+
+var campusMaterialSeed = []struct {
+	ID          string
+	Name        string
+	PriceCents  int
+	College     string
+	Description string
+}{
+	{"mat-cs-compiler", "编译原理", 1000, "计算机学院", "计算机学院复习资料"},
+	{"mat-cs-computer-org", "计算机组成", 1000, "计算机学院", "计算机学院复习资料"},
+	{"mat-cs-maogai-paper", "毛概试卷", 900, "计算机学院", "计算机学院复习资料"},
+	{"mat-cs-maogai-book", "毛概宝典+题库", 1600, "计算机学院", "计算机学院复习资料"},
+	{"mat-auto-microcomputer", "微机", 1200, "自动化学院", "自动化学院复习资料"},
+	{"mat-auto-control", "控工", 1200, "自动化学院", "自动化学院复习资料"},
+	{"mat-auto-sensor", "传感器", 400, "自动化学院", "自动化学院复习资料"},
+	{"mat-auto-power-electronics", "电力电子", 400, "自动化学院", "自动化学院复习资料"},
+	{"mat-auto-xigai-question", "习概题库", 1200, "自动化学院", "自动化学院复习资料"},
+	{"mat-auto-dsp", "数字信号处理", 500, "自动化学院", "自动化学院复习资料"},
+	{"mat-auto-signals", "信号与系统", 1000, "自动化学院", "自动化学院复习资料"},
+	{"mat-me-mcu", "单片机", 800, "机械工程学院", "机械工程学院复习资料"},
+	{"mat-me-control", "控工", 800, "机械工程学院", "机械工程学院复习资料"},
+	{"mat-me-maogai-paper", "毛概试卷", 900, "机械工程学院", "机械工程学院复习资料"},
+	{"mat-me-maogai-book", "毛概宝典+题库", 1600, "机械工程学院", "机械工程学院复习资料"},
+	{"mat-me-manufacturing", "机械制造基础", 1100, "机械工程学院", "机械工程学院复习资料"},
+	{"mat-me-testing", "测试技术试卷", 1000, "机械工程学院", "机械工程学院复习资料"},
+	{"mat-me-fluid", "工程流体力学", 800, "机械工程学院", "机械工程学院复习资料"},
+	{"mat-me-design", "机械设计下", 800, "机械工程学院", "机械工程学院复习资料"},
+	{"mat-me-hydraulic", "液压", 800, "机械工程学院", "机械工程学院复习资料"},
+	{"mat-me-analog", "模拟与数字电路Ⅱ", 300, "机械工程学院", "机械工程学院复习资料"},
+	{"mat-eo-microcomputer", "微机试卷+题库", 1500, "电子工程与光电技术学院", "电光学院复习资料"},
+	{"mat-eo-em", "电磁场与电磁波", 800, "电子工程与光电技术学院", "电光学院复习资料"},
+	{"mat-eo-communication", "通信原理", 500, "电子工程与光电技术学院", "电光学院复习资料"},
+	{"mat-eo-rf", "高频/通信电子线路", 500, "电子工程与光电技术学院", "电光学院复习资料"},
+	{"mat-eo-dsp", "数字信号处理", 500, "电子工程与光电技术学院", "电光学院复习资料"},
+}
+
 type columnSpec struct {
 	table, name, definition string
 }
@@ -82,7 +153,11 @@ type autoSafeMigration struct {
 // 其余迁移必须由操作员在目标版本容器中运行 /app/migrate。
 var autoSafeMigrations = []autoSafeMigration{
 	{from: BaselineVersion, to: generalEducationVersion, apply: applyGeneralEducationMigration},
-	{from: generalEducationVersion, to: Version, apply: applyCampusServicesMigration},
+	{from: generalEducationVersion, to: campusServicesVersion, apply: applyCampusServicesMigration},
+	{from: campusServicesVersion, to: campusServiceContactVersion, apply: applyCampusServiceContactMigration},
+	{from: campusServiceContactVersion, to: campusMaterialsVersion, apply: applyCampusMaterialsMigration},
+	{from: campusMaterialsVersion, to: campusServiceOfferPlansVersion, apply: applyCampusServiceOfferPlansMigration},
+	{from: campusServiceOfferPlansVersion, to: campusServiceSecondaryContactVersion, apply: applyCampusServiceSecondaryContactMigration},
 }
 
 type queryer interface {
@@ -100,8 +175,10 @@ var requiredColumns = []columnSpec{
 	{"audit_courses", "semester", "VARCHAR(50) NOT NULL DEFAULT ''"}, {"audit_courses", "course_name", "VARCHAR(200) NOT NULL DEFAULT ''"}, {"audit_courses", "class_info", "TEXT NULL"}, {"audit_courses", "teacher", "VARCHAR(200) NOT NULL DEFAULT ''"}, {"audit_courses", "classroom", "VARCHAR(200) NOT NULL DEFAULT ''"}, {"audit_courses", "day_of_week", "INT NOT NULL DEFAULT 0"}, {"audit_courses", "start_period", "INT NOT NULL DEFAULT 0"}, {"audit_courses", "end_period", "INT NOT NULL DEFAULT 0"}, {"audit_courses", "weeks", "VARCHAR(100) NOT NULL DEFAULT ''"}, {"audit_courses", "updated_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"},
 	{"audit_favorites", "student_id", "VARCHAR(50) NOT NULL DEFAULT ''"}, {"audit_favorites", "semester", "VARCHAR(50) NOT NULL DEFAULT ''"}, {"audit_favorites", "favorite_key", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"audit_favorites", "course_name", "VARCHAR(200) NOT NULL DEFAULT ''"}, {"audit_favorites", "class_info", "TEXT NULL"}, {"audit_favorites", "teacher", "VARCHAR(200) NOT NULL DEFAULT ''"}, {"audit_favorites", "classroom", "VARCHAR(200) NOT NULL DEFAULT ''"}, {"audit_favorites", "schedules_json", "TEXT NULL"}, {"audit_favorites", "created_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"}, {"audit_favorites", "updated_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"},
 	{"general_education_syllabi", "semester", "VARCHAR(50) NOT NULL DEFAULT ''"}, {"general_education_syllabi", "course_code", "VARCHAR(50) NOT NULL DEFAULT ''"}, {"general_education_syllabi", "course_name", "VARCHAR(200) NOT NULL DEFAULT ''"}, {"general_education_syllabi", "department", "VARCHAR(200) NOT NULL DEFAULT ''"}, {"general_education_syllabi", "credit", "VARCHAR(20) NOT NULL DEFAULT ''"}, {"general_education_syllabi", "hours", "VARCHAR(20) NOT NULL DEFAULT ''"}, {"general_education_syllabi", "assessment", "VARCHAR(50) NOT NULL DEFAULT ''"}, {"general_education_syllabi", "attribute", "VARCHAR(50) NOT NULL DEFAULT ''"}, {"general_education_syllabi", "syllabus_id", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"general_education_syllabi", "has_syllabus", "TINYINT(1) NOT NULL DEFAULT 0"}, {"general_education_syllabi", "detail_json", "MEDIUMTEXT NULL"}, {"general_education_syllabi", "detail_fetched_at", "DATETIME NULL"}, {"general_education_syllabi", "updated_at", "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"},
-	{"campus_services", "id", "VARCHAR(64) NOT NULL PRIMARY KEY"}, {"campus_services", "category", "VARCHAR(24) NOT NULL DEFAULT ''"}, {"campus_services", "provider_name", "VARCHAR(100) NOT NULL DEFAULT ''"}, {"campus_services", "title", "VARCHAR(120) NOT NULL DEFAULT ''"}, {"campus_services", "summary", "VARCHAR(300) NOT NULL DEFAULT ''"}, {"campus_services", "details", "TEXT NULL"}, {"campus_services", "audience", "VARCHAR(120) NOT NULL DEFAULT ''"}, {"campus_services", "price_label", "VARCHAR(100) NOT NULL DEFAULT ''"}, {"campus_services", "campus_scope", "VARCHAR(20) NOT NULL DEFAULT 'all'"}, {"campus_services", "qualification_note", "VARCHAR(200) NOT NULL DEFAULT ''"}, {"campus_services", "sponsored", "TINYINT(1) NOT NULL DEFAULT 1"}, {"campus_services", "verified", "TINYINT(1) NOT NULL DEFAULT 0"}, {"campus_services", "enabled", "TINYINT(1) NOT NULL DEFAULT 0"}, {"campus_services", "priority", "INT NOT NULL DEFAULT 0"}, {"campus_services", "start_at", "DATE NOT NULL"}, {"campus_services", "end_at", "DATE NULL"}, {"campus_services", "created_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"}, {"campus_services", "updated_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"},
+	{"campus_services", "id", "VARCHAR(64) NOT NULL PRIMARY KEY"}, {"campus_services", "category", "VARCHAR(24) NOT NULL DEFAULT ''"}, {"campus_services", "provider_name", "VARCHAR(100) NOT NULL DEFAULT ''"}, {"campus_services", "title", "VARCHAR(120) NOT NULL DEFAULT ''"}, {"campus_services", "summary", "VARCHAR(300) NOT NULL DEFAULT ''"}, {"campus_services", "details", "TEXT NULL"}, {"campus_services", "audience", "VARCHAR(120) NOT NULL DEFAULT ''"}, {"campus_services", "price_label", "VARCHAR(100) NOT NULL DEFAULT ''"}, {"campus_services", "campus_scope", "VARCHAR(20) NOT NULL DEFAULT 'all'"}, {"campus_services", "qualification_note", "VARCHAR(200) NOT NULL DEFAULT ''"}, {"campus_services", "contact_type", "VARCHAR(16) NOT NULL DEFAULT ''"}, {"campus_services", "contact_value", "VARCHAR(120) NOT NULL DEFAULT ''"}, {"campus_services", "contact_note", "VARCHAR(100) NOT NULL DEFAULT ''"}, {"campus_services", "secondary_contact_type", "VARCHAR(16) NOT NULL DEFAULT ''"}, {"campus_services", "secondary_contact_value", "VARCHAR(120) NOT NULL DEFAULT ''"}, {"campus_services", "offer_plans", "MEDIUMTEXT NULL"}, {"campus_services", "sponsored", "TINYINT(1) NOT NULL DEFAULT 1"}, {"campus_services", "verified", "TINYINT(1) NOT NULL DEFAULT 0"}, {"campus_services", "enabled", "TINYINT(1) NOT NULL DEFAULT 0"}, {"campus_services", "priority", "INT NOT NULL DEFAULT 0"}, {"campus_services", "start_at", "DATE NOT NULL"}, {"campus_services", "end_at", "DATE NULL"}, {"campus_services", "created_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"}, {"campus_services", "updated_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"},
 	{"campus_service_leads", "id", "BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY"}, {"campus_service_leads", "service_id", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"campus_service_leads", "student_key", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"campus_service_leads", "contact_type", "VARCHAR(16) NOT NULL DEFAULT ''"}, {"campus_service_leads", "contact_ciphertext", "TEXT NULL"}, {"campus_service_leads", "contact_mask", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"campus_service_leads", "dedupe_key", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"campus_service_leads", "note", "VARCHAR(300) NOT NULL DEFAULT ''"}, {"campus_service_leads", "consent_version", "VARCHAR(32) NOT NULL DEFAULT ''"}, {"campus_service_leads", "consented_at", "DATETIME NOT NULL"}, {"campus_service_leads", "status", "VARCHAR(20) NOT NULL DEFAULT 'new'"}, {"campus_service_leads", "admin_note", "VARCHAR(300) NOT NULL DEFAULT ''"}, {"campus_service_leads", "created_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"}, {"campus_service_leads", "updated_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"}, {"campus_service_leads", "expires_at", "DATETIME NOT NULL"},
+	{"campus_materials", "id", "VARCHAR(64) NOT NULL PRIMARY KEY"}, {"campus_materials", "name", "VARCHAR(120) NOT NULL DEFAULT ''"}, {"campus_materials", "description", "VARCHAR(1000) NOT NULL DEFAULT ''"}, {"campus_materials", "price_cents", "INT NOT NULL DEFAULT 0"}, {"campus_materials", "enabled", "TINYINT(1) NOT NULL DEFAULT 0"}, {"campus_materials", "sort_order", "INT NOT NULL DEFAULT 0"}, {"campus_materials", "created_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"}, {"campus_materials", "updated_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"},
+	{"campus_material_tags", "id", "BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY"}, {"campus_material_tags", "material_id", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"campus_material_tags", "tag_type", "VARCHAR(20) NOT NULL DEFAULT ''"}, {"campus_material_tags", "tag_value", "VARCHAR(64) NOT NULL DEFAULT ''"},
 	{"user_settings", "student_id", "VARCHAR(50) NOT NULL"}, {"user_settings", "k", "VARCHAR(100) NOT NULL"}, {"user_settings", "v", "TEXT NULL"}, {"user_settings", "updated_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"},
 	{"reminder_tasks", "student_id", "VARCHAR(50) NOT NULL DEFAULT ''"}, {"reminder_tasks", "semester", "VARCHAR(50) NOT NULL DEFAULT ''"}, {"reminder_tasks", "kind", "VARCHAR(20) NOT NULL DEFAULT 'grade'"}, {"reminder_tasks", "course_key", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"reminder_tasks", "course_name", "VARCHAR(200) NOT NULL DEFAULT ''"}, {"reminder_tasks", "teacher_key", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"reminder_tasks", "teacher_snapshot", "VARCHAR(200) NOT NULL DEFAULT ''"}, {"reminder_tasks", "assessment_type", "VARCHAR(20) NOT NULL DEFAULT ''"}, {"reminder_tasks", "stage", "VARCHAR(30) NOT NULL DEFAULT 'scheduled'"}, {"reminder_tasks", "course_end_at", "DATETIME NULL"}, {"reminder_tasks", "exam_wait_started_at", "DATETIME NULL"}, {"reminder_tasks", "grade_wait_started_at", "DATETIME NULL"}, {"reminder_tasks", "exam_at", "DATETIME NULL"}, {"reminder_tasks", "exam_finished_at", "DATETIME NULL"}, {"reminder_tasks", "grade_first_seen_at", "DATETIME NULL"}, {"reminder_tasks", "next_check_at", "DATETIME NULL"}, {"reminder_tasks", "last_check_at", "DATETIME NULL"}, {"reminder_tasks", "sent_at", "DATETIME NULL"}, {"reminder_tasks", "expires_at", "DATETIME NULL"}, {"reminder_tasks", "fail_count", "INT NOT NULL DEFAULT 0"}, {"reminder_tasks", "status", "VARCHAR(20) NOT NULL DEFAULT 'active'"}, {"reminder_tasks", "updated_at", "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"},
 	{"usage_events", "event_key", "VARCHAR(96) NOT NULL"}, {"usage_events", "analytics_id", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"usage_events", "visitor_hash", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"usage_events", "session_id", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"usage_events", "event_name", "VARCHAR(40) NOT NULL DEFAULT ''"}, {"usage_events", "page", "VARCHAR(40) NOT NULL DEFAULT ''"}, {"usage_events", "feature", "VARCHAR(40) NOT NULL DEFAULT ''"}, {"usage_events", "slot_id", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"usage_events", "ad_type", "VARCHAR(24) NOT NULL DEFAULT ''"}, {"usage_events", "visible_ms", "INT NOT NULL DEFAULT 0"}, {"usage_events", "properties_json", "TEXT NULL"}, {"usage_events", "app_version", "VARCHAR(40) NOT NULL DEFAULT ''"}, {"usage_events", "platform", "VARCHAR(24) NOT NULL DEFAULT ''"}, {"usage_events", "client_ts", "DATETIME NULL"}, {"usage_events", "created_at", "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP"},
@@ -124,6 +201,8 @@ var createTables = []string{
 	generalEducationCreateTable,
 	campusServicesCreateTable,
 	campusServiceLeadsCreateTable,
+	campusMaterialsCreateTable,
+	campusMaterialTagsCreateTable,
 	`CREATE TABLE IF NOT EXISTS reminder_tasks (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, student_id VARCHAR(50) NOT NULL DEFAULT '', semester VARCHAR(50) NOT NULL DEFAULT '', kind VARCHAR(20) NOT NULL DEFAULT 'grade', course_key VARCHAR(64) NOT NULL DEFAULT '', course_name VARCHAR(200) NOT NULL DEFAULT '', teacher_key VARCHAR(64) NOT NULL DEFAULT '', teacher_snapshot VARCHAR(200) NOT NULL DEFAULT '', assessment_type VARCHAR(20) NOT NULL DEFAULT '', stage VARCHAR(30) NOT NULL DEFAULT 'scheduled', course_end_at DATETIME NULL, exam_wait_started_at DATETIME NULL, grade_wait_started_at DATETIME NULL, exam_at DATETIME NULL, exam_finished_at DATETIME NULL, grade_first_seen_at DATETIME NULL, next_check_at DATETIME NULL, last_check_at DATETIME NULL, sent_at DATETIME NULL, expires_at DATETIME NULL, fail_count INT NOT NULL DEFAULT 0, status VARCHAR(20) NOT NULL DEFAULT 'active', updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 	`CREATE TABLE IF NOT EXISTS usage_events (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, event_key VARCHAR(96) NOT NULL, analytics_id VARCHAR(64) NOT NULL DEFAULT '', visitor_hash VARCHAR(64) NOT NULL DEFAULT '', session_id VARCHAR(64) NOT NULL DEFAULT '', event_name VARCHAR(40) NOT NULL DEFAULT '', page VARCHAR(40) NOT NULL DEFAULT '', feature VARCHAR(40) NOT NULL DEFAULT '', slot_id VARCHAR(64) NOT NULL DEFAULT '', ad_type VARCHAR(24) NOT NULL DEFAULT '', visible_ms INT NOT NULL DEFAULT 0, properties_json TEXT NULL, app_version VARCHAR(40) NOT NULL DEFAULT '', platform VARCHAR(24) NOT NULL DEFAULT '', client_ts DATETIME NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 	`CREATE TABLE IF NOT EXISTS usage_user_daily (date DATE NOT NULL, analytics_id VARCHAR(64) NOT NULL, open_count INT NOT NULL DEFAULT 0, session_count INT NOT NULL DEFAULT 0, active_seconds INT NOT NULL DEFAULT 0, page_views INT NOT NULL DEFAULT 0, event_count INT NOT NULL DEFAULT 0, feature_actions INT NOT NULL DEFAULT 0, first_seen_at DATETIME NULL, last_seen_at DATETIME NULL, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, PRIMARY KEY(date,analytics_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
@@ -144,6 +223,10 @@ var indexes = []indexSpec{
 	{"campus_service_leads", "ix_campus_service_leads_status", "status,id"},
 	{"campus_service_leads", "ix_campus_service_leads_service", "service_id,id"},
 	{"campus_service_leads", "ix_campus_service_leads_expires", "expires_at"},
+	{"campus_materials", "ix_campus_materials_enabled_sort", "enabled,sort_order"},
+	{"campus_material_tags", "uq_campus_material_tag", "material_id,tag_type,tag_value"},
+	{"campus_material_tags", "ix_campus_material_tags_lookup", "tag_type,tag_value"},
+	{"campus_material_tags", "ix_campus_material_tags_material", "material_id"},
 	{"reminder_tasks", "uq_reminder_task", "student_id,semester,kind,course_key,teacher_key"}, {"reminder_tasks", "ix_reminder_due", "kind,status,next_check_at"}, {"reminder_tasks", "ix_reminder_user", "student_id,semester,kind"},
 	{"usage_events", "uq_usage_events_event_key", "event_key"}, {"usage_events", "ix_usage_events_name_time", "event_name,created_at"}, {"usage_events", "ix_usage_events_user_time", "analytics_id,created_at"}, {"usage_events", "ix_usage_events_slot_time", "slot_id,created_at"}, {"usage_events", "ix_usage_events_page_time", "page,created_at"},
 	{"usage_user_daily", "ix_usage_user_daily_date", "date"}, {"usage_slot_user_daily", "ix_usage_slot_daily_date", "date"}, {"usage_slot_user_daily", "ix_usage_slot_daily_slot", "slot_id,date"},
@@ -327,6 +410,107 @@ func applyCampusServicesMigration(ctx context.Context, conn *sql.Conn, logger *s
 	return nil
 }
 
+func applyCampusServiceContactMigration(ctx context.Context, conn *sql.Conn, logger *slog.Logger) error {
+	for _, column := range requiredColumns {
+		if column.table != campusServicesTable {
+			continue
+		}
+		switch column.name {
+		case "contact_type", "contact_value", "contact_note":
+			if err := ensureColumn(ctx, conn, column); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func applyCampusServiceOfferPlansMigration(ctx context.Context, conn *sql.Conn, logger *slog.Logger) error {
+	for _, column := range requiredColumns {
+		if column.table == campusServicesTable && column.name == "offer_plans" {
+			return ensureColumn(ctx, conn, column)
+		}
+	}
+	return errors.New("未找到 campus_services.offer_plans 迁移定义")
+}
+
+func applyCampusServiceSecondaryContactMigration(ctx context.Context, conn *sql.Conn, logger *slog.Logger) error {
+	for _, column := range requiredColumns {
+		if column.table != campusServicesTable {
+			continue
+		}
+		switch column.name {
+		case "secondary_contact_type", "secondary_contact_value":
+			if err := ensureColumn(ctx, conn, column); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func applyCampusMaterialsMigration(ctx context.Context, conn *sql.Conn, logger *slog.Logger) error {
+	for _, statement := range []string{campusMaterialsCreateTable, campusMaterialTagsCreateTable} {
+		if _, err := conn.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("创建复习资料表失败: %w", err)
+		}
+	}
+	for _, index := range indexes {
+		if index.table != campusMaterialsTable && index.table != campusMaterialTagsTable {
+			continue
+		}
+		if err := ensureIndex(ctx, conn, logger, index); err != nil {
+			return err
+		}
+	}
+	var count int
+	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+campusMaterialsTable).Scan(&count); err != nil {
+		return fmt.Errorf("检查复习资料初始数据失败: %w", err)
+	}
+	if count == 0 {
+		for _, item := range campusMaterialSeed {
+			if _, err := conn.ExecContext(ctx, `INSERT INTO campus_materials
+				(id,name,description,price_cents,enabled,sort_order)
+				VALUES (?,?,?,?,1,0)`, item.ID, item.Name, item.Description, item.PriceCents); err != nil {
+				return fmt.Errorf("写入复习资料初始数据失败: %w", err)
+			}
+			if _, err := conn.ExecContext(ctx, `INSERT INTO campus_material_tags
+				(material_id,tag_type,tag_value) VALUES (?,?,?)`,
+				item.ID, "college", item.College); err != nil {
+				return fmt.Errorf("写入复习资料学院标签失败: %w", err)
+			}
+		}
+	}
+	if _, err := conn.ExecContext(ctx, `INSERT IGNORE INTO settings(k,v) VALUES
+		('campus_material_contact_v1','{"wechat":"","qq":"","contact_note":"添加微信或 QQ 联系"}')`); err != nil {
+		return fmt.Errorf("写入复习资料联系方式失败: %w", err)
+	}
+	return nil
+}
+
+func ensureColumn(ctx context.Context, conn *sql.Conn, column columnSpec) error {
+	var count int
+	if err := conn.QueryRowContext(
+		ctx,
+		`SELECT COUNT(*) FROM information_schema.COLUMNS
+		 WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?`,
+		column.table, column.name,
+	).Scan(&count); err != nil {
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+	statement := fmt.Sprintf(
+		"ALTER TABLE `%s` ADD COLUMN `%s` %s",
+		column.table, column.name, column.definition,
+	)
+	if _, err := conn.ExecContext(ctx, statement); err != nil {
+		return fmt.Errorf("补列 %s.%s 失败: %w", column.table, column.name, err)
+	}
+	return nil
+}
+
 func ensureIndex(ctx context.Context, conn *sql.Conn, logger *slog.Logger, index indexSpec) error {
 	exists, matches, err := indexDefinition(
 		ctx, conn, index.table, index.name, index.columns,
@@ -404,15 +588,8 @@ func RunWithProgress(
 	}
 	logStage(logger, progress, "align_columns")
 	for _, column := range requiredColumns {
-		var count int
-		if err = conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?`, column.table, column.name).Scan(&count); err != nil {
+		if err = ensureColumn(ctx, conn, column); err != nil {
 			return nil, err
-		}
-		if count == 0 {
-			statement := fmt.Sprintf("ALTER TABLE `%s` ADD COLUMN `%s` %s", column.table, column.name, column.definition)
-			if _, err = conn.ExecContext(ctx, statement); err != nil {
-				return nil, fmt.Errorf("补列 %s.%s 失败: %w", column.table, column.name, err)
-			}
 		}
 	}
 	for _, table := range []string{"audit_courses", "audit_favorites"} {
@@ -624,17 +801,42 @@ func verifySchema(ctx context.Context, db queryer) error {
 
 func verifySchemaVersion(ctx context.Context, db queryer, version string) error {
 	excludedTables := map[string]bool{}
+	excludedColumns := map[string]map[string]bool{}
 	switch version {
 	case BaselineVersion:
 		excludedTables[generalEducationTable] = true
 		excludedTables[campusServicesTable] = true
 		excludedTables[campusServiceLeadsTable] = true
+		excludedTables[campusMaterialsTable] = true
+		excludedTables[campusMaterialTagsTable] = true
 	case generalEducationVersion:
 		excludedTables[campusServicesTable] = true
 		excludedTables[campusServiceLeadsTable] = true
+		excludedTables[campusMaterialsTable] = true
+		excludedTables[campusMaterialTagsTable] = true
+	case campusServicesVersion:
+		excludedColumns[campusServicesTable] = map[string]bool{
+			"contact_type": true, "contact_value": true, "contact_note": true, "offer_plans": true,
+		}
+		excludedTables[campusMaterialsTable] = true
+		excludedTables[campusMaterialTagsTable] = true
+	case campusServiceContactVersion:
+		excludedColumns[campusServicesTable] = map[string]bool{"offer_plans": true}
+		excludedTables[campusMaterialsTable] = true
+		excludedTables[campusMaterialTagsTable] = true
+	case campusMaterialsVersion:
+		excludedColumns[campusServicesTable] = map[string]bool{"offer_plans": true}
+	case campusServiceOfferPlansVersion:
 	case Version:
 	default:
 		return fmt.Errorf("未知数据库迁移版本 %s", version)
+	}
+	if version != campusServiceSecondaryContactVersion {
+		if excludedColumns[campusServicesTable] == nil {
+			excludedColumns[campusServicesTable] = map[string]bool{}
+		}
+		excludedColumns[campusServicesTable]["secondary_contact_type"] = true
+		excludedColumns[campusServicesTable]["secondary_contact_value"] = true
 	}
 
 	rows, err := db.QueryContext(ctx, `SELECT TABLE_NAME,COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()`)
@@ -659,6 +861,9 @@ func verifySchemaVersion(ctx context.Context, db queryer, version string) error 
 	required := map[string]map[string]bool{"settings": {"k": true, "v": true}, "schema_migrations": {"version": true}}
 	for _, column := range requiredColumns {
 		if excludedTables[column.table] {
+			continue
+		}
+		if excludedColumns[column.table][column.name] {
 			continue
 		}
 		if required[column.table] == nil {

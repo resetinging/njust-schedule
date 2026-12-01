@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strings"
 
@@ -12,8 +13,11 @@ import (
 const campusServiceColumns = `id,COALESCE(category,''),COALESCE(provider_name,''),
 	COALESCE(title,''),COALESCE(summary,''),COALESCE(details,''),COALESCE(audience,''),
 	COALESCE(price_label,''),COALESCE(campus_scope,'all'),COALESCE(qualification_note,''),
+	COALESCE(contact_type,''),COALESCE(contact_value,''),COALESCE(contact_note,''),
+	COALESCE(secondary_contact_type,''),COALESCE(secondary_contact_value,''),
 	COALESCE(sponsored,0),COALESCE(verified,0),COALESCE(enabled,0),COALESCE(priority,0),
-	DATE_FORMAT(start_at,'%Y-%m-%d'),COALESCE(DATE_FORMAT(end_at,'%Y-%m-%d'),'')`
+	DATE_FORMAT(start_at,'%Y-%m-%d'),COALESCE(DATE_FORMAT(end_at,'%Y-%m-%d'),''),
+	COALESCE(offer_plans,'[]')`
 
 type CampusServiceLead struct {
 	ID                int64  `json:"id"`
@@ -46,12 +50,28 @@ type CampusServiceLeadInput struct {
 
 func scanCampusService(scanner interface{ Scan(...any) error }) (campus.Service, error) {
 	var item campus.Service
+	var rawOfferPlans string
 	err := scanner.Scan(
 		&item.ID, &item.Category, &item.ProviderName, &item.Title, &item.Summary,
 		&item.Details, &item.Audience, &item.PriceLabel, &item.CampusScope,
-		&item.QualificationNote, &item.Sponsored, &item.Verified, &item.Enabled,
-		&item.Priority, &item.StartDate, &item.EndDate,
+		&item.QualificationNote, &item.ContactType, &item.ContactValue, &item.ContactNote,
+		&item.SecondaryContactType, &item.SecondaryContactValue,
+		&item.Sponsored, &item.Verified, &item.Enabled, &item.Priority,
+		&item.StartDate, &item.EndDate, &rawOfferPlans,
 	)
+	if err != nil {
+		return item, err
+	}
+	if strings.TrimSpace(rawOfferPlans) == "" {
+		item.OfferPlans = []campus.OfferPlan{}
+		return item, nil
+	}
+	if err = json.Unmarshal([]byte(rawOfferPlans), &item.OfferPlans); err != nil {
+		return item, err
+	}
+	if item.OfferPlans == nil {
+		item.OfferPlans = []campus.OfferPlan{}
+	}
 	return item, err
 }
 
@@ -61,7 +81,8 @@ func (s *Store) PublicCampusServices(
 	offset, limit int,
 ) ([]campus.Service, int, error) {
 	where := []string{
-		"enabled=1", "verified=1", "start_at<=?", "(end_at IS NULL OR end_at>=?)",
+		"enabled=1", "verified=1", "contact_value<>''",
+		"start_at<=?", "(end_at IS NULL OR end_at>=?)",
 	}
 	args := []any{today, today}
 	if category != "" {
@@ -105,7 +126,7 @@ func (s *Store) PublicCampusService(ctx context.Context, id, today string) (camp
 	return scanCampusService(s.db.QueryRowContext(ctx,
 		"SELECT "+campusServiceColumns+` FROM campus_services
 		 WHERE id=? AND enabled=1 AND verified=1 AND start_at<=?
-		   AND (end_at IS NULL OR end_at>=?)`,
+		   AND contact_value<>'' AND (end_at IS NULL OR end_at>=?)`,
 		strings.TrimSpace(id), today, today,
 	))
 }
@@ -134,13 +155,20 @@ func (s *Store) ReplaceCampusServices(ctx context.Context, services []campus.Ser
 	return s.transaction(ctx, func(tx *sql.Tx) error {
 		stmt, err := tx.PrepareContext(ctx, `INSERT INTO campus_services
 			(id,category,provider_name,title,summary,details,audience,price_label,
-			 campus_scope,qualification_note,sponsored,verified,enabled,priority,start_at,end_at)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULLIF(?, ''))
+			 campus_scope,qualification_note,contact_type,contact_value,contact_note,
+			 secondary_contact_type,secondary_contact_value,
+			 sponsored,verified,enabled,priority,start_at,end_at,offer_plans)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULLIF(?, ''),?)
 			ON DUPLICATE KEY UPDATE
 			 category=VALUES(category),provider_name=VALUES(provider_name),title=VALUES(title),
 			 summary=VALUES(summary),details=VALUES(details),audience=VALUES(audience),
 			 price_label=VALUES(price_label),campus_scope=VALUES(campus_scope),
-			 qualification_note=VALUES(qualification_note),sponsored=VALUES(sponsored),
+			 qualification_note=VALUES(qualification_note),contact_type=VALUES(contact_type),
+			 contact_value=VALUES(contact_value),contact_note=VALUES(contact_note),
+			 secondary_contact_type=VALUES(secondary_contact_type),
+			 secondary_contact_value=VALUES(secondary_contact_value),
+			 offer_plans=VALUES(offer_plans),
+			 sponsored=VALUES(sponsored),
 			 verified=VALUES(verified),enabled=VALUES(enabled),priority=VALUES(priority),
 			 start_at=VALUES(start_at),end_at=VALUES(end_at),updated_at=NOW()`)
 		if err != nil {
@@ -149,11 +177,17 @@ func (s *Store) ReplaceCampusServices(ctx context.Context, services []campus.Ser
 		defer stmt.Close()
 		ids := make([]any, 0, len(services))
 		for _, item := range services {
+			rawOfferPlans, marshalErr := json.Marshal(item.OfferPlans)
+			if marshalErr != nil {
+				return marshalErr
+			}
 			if _, err = stmt.ExecContext(ctx,
 				item.ID, item.Category, item.ProviderName, item.Title, item.Summary,
 				item.Details, item.Audience, item.PriceLabel, item.CampusScope,
-				item.QualificationNote, item.Sponsored, item.Verified, item.Enabled,
-				item.Priority, item.StartDate, item.EndDate,
+				item.QualificationNote, item.ContactType, item.ContactValue, item.ContactNote,
+				item.SecondaryContactType, item.SecondaryContactValue,
+				item.Sponsored, item.Verified, item.Enabled, item.Priority,
+				item.StartDate, item.EndDate, string(rawOfferPlans),
 			); err != nil {
 				return err
 			}

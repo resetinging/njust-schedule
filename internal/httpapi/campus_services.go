@@ -1,10 +1,7 @@
 package httpapi
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"net/http"
 	"strconv"
@@ -19,7 +16,6 @@ import (
 const (
 	campusServiceDefaultPageSize = 20
 	campusServiceMaxPageSize     = 50
-	campusServiceLeadRetention   = 30
 )
 
 func (s *Server) campusServices(w http.ResponseWriter, r *http.Request) {
@@ -75,81 +71,10 @@ func (s *Server) campusServiceDetail(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) createCampusServiceLead(w http.ResponseWriter, r *http.Request) {
-	sess, ok := s.requireSession(w, r)
-	if !ok {
-		return
-	}
-	serviceID := strings.TrimSpace(webgo.Context(r).Params()["serviceID"])
-	if !campus.ValidID(serviceID) {
-		writeError(w, http.StatusBadRequest, "服务编号无效")
-		return
-	}
-	var body struct {
-		ContactType string `json:"contact_type"`
-		Contact     string `json:"contact"`
-		Note        string `json:"note"`
-		Consent     bool   `json:"consent"`
-	}
-	if err := decodeJSON(r, &body); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if !body.Consent {
-		writeError(w, http.StatusBadRequest, "请先同意将联系方式提供给该服务商")
-		return
-	}
-	note := strings.TrimSpace(body.Note)
-	if len([]rune(note)) > 300 {
-		writeError(w, http.StatusBadRequest, "补充说明不能超过 300 字")
-		return
-	}
-	contactType := strings.ToLower(strings.TrimSpace(body.ContactType))
-	normalized, masked, err := campus.NormalizeContact(contactType, body.Contact)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if s.rateLimited("campus-lead:user:"+sess.StudentID, 3, time.Hour) ||
-		s.rateLimited("campus-lead:ip:"+s.clientIP(r), 10, time.Hour) {
-		writeError(w, http.StatusTooManyRequests, "咨询提交过于频繁，请稍后再试")
-		return
-	}
-	service, err := s.store.PublicCampusService(
-		r.Context(), serviceID, time.Now().In(beijing).Format("2006-01-02"),
-	)
-	if store.CampusServiceNotFound(err) {
-		writeError(w, http.StatusNotFound, "服务不存在、已下架或已过期")
-		return
-	}
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "校园服务读取失败")
-		return
-	}
-	ciphertext, err := s.crypto.Encrypt("campus-service-lead-v1|"+service.ID, normalized)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "联系方式保存失败")
-		return
-	}
-	leadID, inserted, err := s.store.CreateCampusServiceLead(r.Context(), store.CampusServiceLeadInput{
-		ServiceID:         service.ID,
-		StudentKey:        s.campusLeadHash("student|" + sess.StudentID),
-		ContactType:       contactType,
-		ContactCiphertext: ciphertext,
-		ContactMask:       masked,
-		DedupeKey: s.campusLeadHash(strings.Join([]string{
-			sess.StudentID, service.ID, contactType, normalized,
-		}, "|")),
-		Note:           note,
-		ConsentVersion: campus.ConsentVersion,
-		RetentionDays:  campusServiceLeadRetention,
-	})
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "咨询提交失败，请稍后再试")
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"success": true, "lead_id": leadID, "duplicate": !inserted,
-		"message": "咨询已提交，服务商将按你授权的联系方式跟进",
+	writeJSON(w, http.StatusGone, map[string]any{
+		"success": false,
+		"code":    "direct_contact_only",
+		"message": "校园服务已改为直接联系，无需提交个人联系方式",
 	})
 }
 
@@ -309,10 +234,4 @@ func parseCampusLeadID(r *http.Request) (int64, error) {
 		return 0, errors.New("invalid lead id")
 	}
 	return id, nil
-}
-
-func (s *Server) campusLeadHash(value string) string {
-	mac := hmac.New(sha256.New, s.cfg.SessionKey)
-	_, _ = mac.Write([]byte("campus-lead-v1|" + value))
-	return hex.EncodeToString(mac.Sum(nil))
 }

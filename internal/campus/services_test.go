@@ -15,6 +15,9 @@ func validService() Service {
 		Audience:     "大三、大四学生",
 		PriceLabel:   "按次咨询",
 		CampusScope:  CampusAll,
+		ContactType:  ContactWeChat,
+		ContactValue: "njust_service",
+		ContactNote:  "添加请注明校园服务",
 		Verified:     true,
 		Enabled:      true,
 		StartDate:    "2026-11-24",
@@ -52,6 +55,13 @@ func TestValidateService(t *testing.T) {
 	if err := ValidateService(item); err == nil || !strings.Contains(err.Error(), "价格说明") {
 		t.Fatalf("unexpected price error: %v", err)
 	}
+
+	item = validService()
+	item.Enabled = false
+	item.ContactValue = ""
+	if err := ValidateService(item); err != nil {
+		t.Fatalf("draft service without contact should be allowed: %v", err)
+	}
 }
 
 func TestNormalizeContact(t *testing.T) {
@@ -71,6 +81,14 @@ func TestNormalizeContact(t *testing.T) {
 	if _, _, err = NormalizeContact("email", "a@example.com"); err == nil {
 		t.Fatal("invalid contact type accepted")
 	}
+
+	qq, err := NormalizePublicContact(ContactQQ, "12345678")
+	if err != nil || qq != "12345678" {
+		t.Fatalf("qq normalized=%q err=%v", qq, err)
+	}
+	if _, err = NormalizePublicContact(ContactQQ, "abc"); err == nil {
+		t.Fatal("invalid QQ accepted")
+	}
 }
 
 func TestServiceDateValidation(t *testing.T) {
@@ -78,5 +96,70 @@ func TestServiceDateValidation(t *testing.T) {
 	item.EndDate = "2026-11-23"
 	if err := ValidateService(item); err == nil || !strings.Contains(err.Error(), "结束日期") {
 		t.Fatalf("unexpected date error: %v", err)
+	}
+}
+
+func TestValidateSecondaryContact(t *testing.T) {
+	item := validService()
+	item.SecondaryContactType = ContactQQ
+	item.SecondaryContactValue = "12345678"
+	NormalizeService(&item, "2026-12-01")
+	if err := ValidateService(item); err != nil {
+		t.Fatal(err)
+	}
+
+	item.SecondaryContactValue = ""
+	if err := ValidateService(item); err == nil || !strings.Contains(err.Error(), "第二联系方式") {
+		t.Fatalf("unexpected missing secondary value error: %v", err)
+	}
+
+	item = validService()
+	item.SecondaryContactType = ContactQQ
+	item.SecondaryContactValue = "invalid"
+	if err := ValidateService(item); err == nil || !strings.Contains(err.Error(), "QQ 号") {
+		t.Fatalf("unexpected invalid secondary contact error: %v", err)
+	}
+}
+
+func TestValidateOperatorOfferPlans(t *testing.T) {
+	item := validService()
+	item.Category = CategoryOperator
+	item.OfferPlans = []OfferPlan{
+		{
+			Title: " 40套餐 ", DataLabel: " 80G 全国流量 ",
+			BroadbandLabel: " 宿舍宽带 ",
+		},
+		{
+			Title: "60套餐", DataLabel: "150G 全国流量",
+			BroadbandLabel: "宿舍宽带",
+			Benefits:       []string{" 20微信立减金或视频会员二选一 ", "送100话费", "送100话费"},
+		},
+	}
+	NormalizeService(&item, "2026-12-01")
+	if err := ValidateService(item); err != nil {
+		t.Fatal(err)
+	}
+	if item.OfferPlans[0].Title != "40套餐" || item.OfferPlans[1].Benefits[0] != "20微信立减金或视频会员二选一" ||
+		len(item.OfferPlans[1].Benefits) != 2 {
+		t.Fatalf("unexpected offer plans: %#v", item.OfferPlans)
+	}
+
+	item = validService()
+	item.Category = CategoryOperator
+	if err := ValidateService(item); err == nil || !strings.Contains(err.Error(), "至少配置一个套餐") {
+		t.Fatalf("unexpected empty operator plan error: %v", err)
+	}
+
+	item = validService()
+	item.OfferPlans = []OfferPlan{{Title: "40套餐", DataLabel: "80G 全国流量"}}
+	if err := ValidateService(item); err == nil || !strings.Contains(err.Error(), "只有校园卡分类") {
+		t.Fatalf("unexpected non-operator plan error: %v", err)
+	}
+
+	item = validService()
+	item.Category = CategoryOperator
+	item.OfferPlans = []OfferPlan{{Title: "", DataLabel: "80G 全国流量"}}
+	if err := ValidateService(item); err == nil || !strings.Contains(err.Error(), "套餐名称") {
+		t.Fatalf("unexpected plan title error: %v", err)
 	}
 }

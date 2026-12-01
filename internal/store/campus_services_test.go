@@ -23,12 +23,15 @@ func TestPublicCampusServicesFiltersAndPaginates(t *testing.T) {
 		WithArgs("2026-11-24", "2026-11-24", campus.CategoryGraduate, campus.CampusAll, campus.CampusJiangyin, 20, 0).
 		WillReturnRows(sqlmock.NewRows([]string{
 			"id", "category", "provider_name", "title", "summary", "details", "audience",
-			"price_label", "campus_scope", "qualification_note", "sponsored", "verified",
-			"enabled", "priority", "start_at", "end_at",
+			"price_label", "campus_scope", "qualification_note", "contact_type",
+			"contact_value", "contact_note", "secondary_contact_type",
+			"secondary_contact_value", "sponsored", "verified", "enabled",
+			"priority", "start_at", "end_at", "offer_plans",
 		}).AddRow(
 			"campus-1", campus.CategoryGraduate, "机构", "保研咨询", "摘要", "",
-			"大三学生", "按次", campus.CampusJiangyin, "已审核", true, true, true,
-			10, "2026-11-01", "2026-12-31",
+			"大三学生", "按次", campus.CampusJiangyin, "已审核",
+			campus.ContactWeChat, "njust_service", "添加请注明校园服务",
+			"", "", true, true, true, 10, "2026-11-01", "2026-12-31", "[]",
 		))
 
 	items, total, err := New(db).PublicCampusServices(
@@ -119,18 +122,27 @@ func TestReplaceCampusServicesUpsertsAndPrunes(t *testing.T) {
 	}
 	defer db.Close()
 	item := campus.Service{
-		ID: "campus-1", Category: campus.CategoryExam, ProviderName: "机构",
+		ID: "campus-1", Category: campus.CategoryOperator, ProviderName: "机构",
 		Title: "咨询", Summary: "摘要", Audience: "在校生", PriceLabel: "面议",
 		CampusScope: campus.CampusAll, Sponsored: true, Verified: true, Enabled: true,
+		ContactType: campus.ContactQQ, ContactValue: "12345678", ContactNote: "添加请注明",
+		SecondaryContactType: campus.ContactWeChat, SecondaryContactValue: "njust_service",
 		Priority: 10, StartDate: "2026-11-24",
+		OfferPlans: []campus.OfferPlan{{
+			Title: "40套餐", DataLabel: "80G 全国流量",
+			BroadbandLabel: "宿舍宽带", Benefits: []string{"送100话费"},
+		}},
 	}
 	mock.ExpectBegin()
 	prepared := mock.ExpectPrepare("INSERT INTO campus_services")
 	prepared.ExpectExec().WithArgs(
 		item.ID, item.Category, item.ProviderName, item.Title, item.Summary,
 		item.Details, item.Audience, item.PriceLabel, item.CampusScope,
-		item.QualificationNote, item.Sponsored, item.Verified, item.Enabled,
-		item.Priority, item.StartDate, item.EndDate,
+		item.QualificationNote, item.ContactType, item.ContactValue, item.ContactNote,
+		item.SecondaryContactType, item.SecondaryContactValue,
+		item.Sponsored, item.Verified, item.Enabled, item.Priority,
+		item.StartDate, item.EndDate,
+		`[{"title":"40套餐","data_label":"80G 全国流量","broadband_label":"宿舍宽带","benefits":["送100话费"]}]`,
 	).WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectExec("DELETE FROM campus_services WHERE id NOT IN").
 		WithArgs(item.ID).

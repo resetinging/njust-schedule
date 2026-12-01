@@ -36,7 +36,7 @@
 | HTTP | internal/httpapi | 路由、认证、响应契约、管理端和后台任务 |
 | 教务网关 | internal/jwc | SSO、Cookie、页面表单解析、数据抓取与提交 |
 | 公共馆藏网关 | internal/library | 匿名 OPAC 检索 JSON / 馆藏 HTML 解析、ID 与响应上限校验 |
-| 校园服务 | internal/campus | 分类、日期、服务文案、联系方式与禁用承诺校验 |
+| 校园服务 | internal/campus | 分类、日期、服务文案、联系方式、电话卡套餐与禁用承诺校验 |
 | 认证 | internal/authn | 加密密码、24 小时信任、30 天持久 Cookie |
 | 会话 | internal/session | X-Auth-Token、LRU、单学号单 token、Redis 恢复 |
 | 数据访问 | internal/store | database/sql 查询、事务和快照替换 |
@@ -126,7 +126,7 @@ internal/httpapi 不直接解析教务 HTML，internal/jwc 不直接写业务数
 
 ### 1. Cookie 来源
 
-空教室和蹭课目录按以下顺序选择本科会话：
+空教室、教室整周课表和蹭课目录按以下顺序选择本科会话：
 
 1. 随机活跃本科会话
 2. 随机持久化本科 Cookie
@@ -143,7 +143,15 @@ internal/httpapi 不直接解析教务 HTML，internal/jwc 不直接写业务数
 - 用户请求只读缓存；未命中时立即返回“服务端正在准备数据”，由后台补缓存，不在请求线程访问教务。
 - 小程序展示江阴校区时保留后端返回的全部有效教学楼分组；孝陵卫继续聚焦Ⅰ至Ⅳ教学楼。
 
-### 3. 蹭课目录
+### 3. 教室整周课表
+
+- `GET /api/classroom-buildings` 按校区和学期读取教务教学楼 ID/名称，缓存 24 小时。
+- `GET /api/classroom-schedule` 按教学楼、教室、学期、周次和节次查询整周课表；表单使用 `xnxqh / xqid / jzwid / zc1 / zc2 / xq / xq2 / jc1 / jc2`。
+- 教室课表与空教室使用同一类共享本科会话池，研究生和博士生登录后也可只读使用；不会使用研究生会话访问本科教务。
+- 用户请求先读共享缓存；未命中时返回准备中并由后台补缓存，缓存持续到次日 00:02。
+- 教室结果包含房间、课程、教师、周次、班级、星期和节次，小程序复用只读 `week-grid` 展示。
+
+### 4. 蹭课目录
 
 - 后端按学期抓取全校课表并原子替换 audit_courses。
 - 每日 00:05 检查目录版本；管理员也可主动触发。
@@ -153,7 +161,7 @@ internal/httpapi 不直接解析教务 HTML，internal/jwc 不直接写业务数
 
 课程单元格按“课程名列 + 上课时间列”解析。班级、教师、周次和教室允许多行、多值；显示层可聚合，查询索引使用拆分结果。
 
-### 4. 通识选修课大纲
+### 5. 通识选修课大纲
 
 - 管理员通过 `/api/admin/general-education-sync` 触发共享目录刷新。
 - 开启 `GENERAL_EDUCATION_SYNC` 时，每日 00:10 检查目录是否缺失或超过 24 小时未更新。
@@ -162,15 +170,25 @@ internal/httpapi 不直接解析教务 HTML，internal/jwc 不直接写业务数
 - `GET /api/general-education-courses` 按学期、关键词和分页返回目录。
 - `GET /api/general-education-syllabus?course_code=...` 按需读取课程详情页并缓存，避免刷新目录时一次请求数百个详情页。
 
-### 5. 校园服务
+### 6. 校园服务
 
-- `GET /api/campus-services` 与 `GET /api/campus-services/:id` 公开读取已审核、启用且在有效期内的服务；当前不依赖教务或外部上游。
-- `POST /api/campus-services/:id/leads` 要求本服务登录态，用户必须显式授权联系方式。
-- 服务保存在 `campus_services`，咨询线索保存在 `campus_service_leads`。
-- 联系方式使用 AES-256-GCM 加密，AAD 绑定服务 ID；列表只返回脱敏值，管理员按需解密时写请求日志。
-- 线索默认保留 30 天，每日 03:30 清理（启动时补跑）；同一用户对同一服务、联系方式的重复提交由唯一去重键拦截。
-- 管理后台可维护服务、审核/上架状态和咨询线索；首期没有支付、商户自助账号或小程序交易。
-- 小程序在功能页校园工具的两列网格中使用统一功能卡入口，进入主页面 `services` 二级页；服务簿、详情和咨询表单由单一 `campus-services-view` 承载，咨询与详情共用单个底部弹层。
+- `GET /api/campus-services` 与 `GET /api/campus-services/:id` 公开读取已审核、启用、在有效期内且已配置公开联系方式的校园服务；当前不依赖教务或外部上游。
+- 服务列表不返回联系字段，详情返回管理员配置的微信号或 QQ 号及添加提示；用户复制号码后前往对应 App 添加，无需登录。
+- `POST /api/campus-services/:id/leads` 已停止写入并返回 `410`，避免旧客户端继续收集联系方式。
+- 服务保存在 `campus_services`；历史用户线索保留在 `campus_service_leads`，默认 30 天后由每日 03:30 清理任务删除。
+- 管理后台可维护服务、审核/上架状态、公开联系方式和历史咨询线索；首期没有支付、商户自助账号或小程序交易。
+- 小程序在功能页校园工具的两列网格中使用统一功能卡入口，进入主页面 `services` 二级页；服务簿和详情由单一 `campus-services-view` 承载，联系方式复制与详情共用一个底部弹层。
+- 电话卡服务在 `campus_services.offer_plans` 保存结构化套餐数组；公开详情返回套餐名称、流量、宽带和权益。小程序电话卡分类只渲染套餐卡片与联系方式，不显示通用服务内容、资质说明、适用人群、有效期或办理须知。
+- 所有校园服务支持第一、第二联系方式，可同时公开微信号和 QQ 号；小程序详情底部按实际配置并排渲染复制按钮，单项自动占满整行。
+
+### 7. 复习资料库
+
+- `campus_materials` 以资料为主数据，保存名称、价格分、说明、启用和排序；`campus_material_tags` 保存学院/专业多标签。
+- `GET /api/campus-materials` 支持名称模糊搜索、学院多选和专业多选；同类型标签为 OR，不同类型为 AND。
+- `GET /api/campus-materials/meta` 返回启用资料的学院/专业标签计数和共享联系方式。
+- `GET /api/campus-materials/:id` 返回单份资料详情；联系方式同时支持微信号和 QQ 号。
+- 管理员通过独立“复习资料”标签页维护资料和标签，联系方式保存在 `settings.campus_material_contact_v1`。
+- 期末复习分类在新资料库有数据时使用资料检索界面；其他校园服务分类保持原服务模型。
 
 ## 六、提醒
 
@@ -208,9 +226,14 @@ internal/httpapi 不直接解析教务 HTML，internal/jwc 不直接写业务数
 | 成绩 | /api/grades、/api/cet-scores、/api/refresh-grades、/api/refresh-cet |
 | 评教 | /api/evaluations、/api/eval-courses、/api/eval-form、/api/submit-eval、/api/jw-proxy |
 | 学业 | /api/calendar、/api/programme、/api/profile 及对应 refresh 路由 |
+| 已修分类 | /api/course-categories |
+| 课表自定义 | /api/schedule-customizations |
 | 通识大纲 | /api/general-education-courses、/api/general-education-syllabus |
 | 校园服务 | /api/campus-services、/api/campus-services/:id、/api/campus-services/:id/leads |
+| 复习资料 | /api/campus-materials、/api/campus-materials/meta、/api/campus-materials/:id |
+| 管理资料 | /api/admin/campus-materials、/api/admin/campus-material-contact |
 | 空教室 | /api/free-classrooms |
+| 教室课表 | /api/classroom-buildings、/api/classroom-schedule |
 | 蹭课 | /api/audit-courses、/api/audit-options、/api/audit-favorites |
 | 同步 | /api/sync/versions |
 | 订阅 | /api/subscribe/status、/api/subscribe/grant、/api/subscribe/test-send |
@@ -260,7 +283,7 @@ internal/httpapi 不直接解析教务 HTML，internal/jwc 不直接写业务数
 5. 校验必需表、列、关键列类型和迁移版本。
 6. 全部成功后登记 schema_migrations。
 
-服务启动时会先校验当前 Schema。若数据库处于已知基线 `1000_webgo_schema_v1` 或 `1001_general_education_syllabi`，且只缺少登记在 `autoSafeMigrations` 白名单中的增量版本，则获取 MySQL 命名锁后自动执行安全迁移。当前安全链为 `1000→1001_general_education_syllabi→1002_campus_services`，两步都只创建独立新表和索引。
+服务启动时会先校验当前 Schema。若数据库处于已知基线 `1000_webgo_schema_v1`、`1001_general_education_syllabi`、`1002_campus_services`、`1003_campus_service_contact`、`1004_campus_materials` 或 `1005_campus_service_offer_plans`，且只缺少登记在 `autoSafeMigrations` 白名单中的增量版本，则获取 MySQL 命名锁后自动执行安全迁移。当前安全链为 `1000→1001_general_education_syllabi→1002_campus_services→1003_campus_service_contact→1004_campus_materials→1005_campus_service_offer_plans→1006_campus_service_secondary_contact`；最后一步只向 `campus_services` 增加两个默认空字符串的第二联系方式列。
 
 以下情况禁止自动处理，必须在目标版本容器的 WebShell 中运行完整迁移：
 

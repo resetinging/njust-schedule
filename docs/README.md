@@ -2,7 +2,7 @@
 
 > 状态：现行文档索引
 
-> 最后整理：2026-11-24
+> 最后整理：2026-11-30
 >
 > Agent 接手时按以下顺序阅读：仓库 `AGENTS.md` → 本文 → `HANDOFF.md` → 当前架构 → 对应领域文档。
 
@@ -48,8 +48,10 @@
 | [library-inventory-2026-10-29.md](product/library-inventory-2026-10-29.md) | 现行 | 图书馆公共馆藏检索/逐册库存、OPAC 接口、缓存与测试 |
 | [user-data-daily-sync-2026-11-01.md](product/user-data-daily-sync-2026-11-01.md) | 历史 | 已停用的用户数据每日批量预热方案 |
 | [competition-announcement-integration-2026-11-01.md](product/competition-announcement-integration-2026-11-01.md) | 现行 | 竞赛公告官方源核验、管理员维护、后台校验与信息中心竞赛 Tab |
-| [campus-services-backend-2026-11-24.md](product/campus-services-backend-2026-11-24.md) | 现行 | 校园服务后端、咨询线索加密、管理后台与迁移 |
-| [campus-services-frontend-2026-11-24.md](product/campus-services-frontend-2026-11-24.md) | 现行 | 校园服务入口、服务簿、详情与咨询表单 |
+| [schedule-features-2026-11-30.md](product/schedule-features-2026-11-30.md) | 现行 | 已修课程汇总、教室整周课表、课程覆盖备注与 ICS 导出 |
+| [review-materials-library-2026-11-30.md](product/review-materials-library-2026-11-30.md) | 现行 | 资料主数据、学院/专业标签检索、价格与微信/QQ 联系方式 |
+| [campus-services-backend-2026-11-24.md](product/campus-services-backend-2026-11-24.md) | 现行 | 校园服务后端、直联联系方式、管理后台与迁移 |
+| [campus-services-frontend-2026-11-24.md](product/campus-services-frontend-2026-11-24.md) | 现行 | 校园服务入口、服务簿、详情与微信号/QQ 号复制 |
 | [partner-preview-account-2026-11-24.md](product/partner-preview-account-2026-11-24.md) | 现行 | 合作商共享登录、固定验收账号和空数据边界 |
 | [data-refresh-policy.md](product/data-refresh-policy.md) | 现行 | 个人数据按需刷新、考试/成绩提醒检测与共享数据预热边界 |
 | [miniapp-package-budget.md](product/miniapp-package-budget.md) | 现行 | 小程序主包体积、TDesign 排除项与实际预览验证流程 |

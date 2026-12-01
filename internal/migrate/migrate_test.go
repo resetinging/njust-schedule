@@ -25,6 +25,22 @@ func schemaRowsForVersion(version string) *sqlmock.Rows {
 		if version == generalEducationVersion && (column.table == campusServicesTable || column.table == campusServiceLeadsTable) {
 			continue
 		}
+		if version == campusServicesVersion && column.table == campusServicesTable {
+			switch column.name {
+			case "contact_type", "contact_value", "contact_note":
+				continue
+			}
+		}
+		if column.table == campusServicesTable && column.name == "offer_plans" &&
+			version != campusServiceOfferPlansVersion &&
+			version != campusServiceSecondaryContactVersion {
+			continue
+		}
+		if column.table == campusServicesTable &&
+			(column.name == "secondary_contact_type" || column.name == "secondary_contact_value") &&
+			version != campusServiceSecondaryContactVersion {
+			continue
+		}
 		key := column.table + "." + column.name
 		if !seen[key] {
 			rows.AddRow(column.table, column.name)
@@ -289,6 +305,118 @@ func TestEnsureAppliesRegisteredSafeMigrationFromBaseline(t *testing.T) {
 			WillReturnResult(sqlmock.NewResult(0, 0))
 	}
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO schema_migrations(version,applied_at) VALUES (?,NOW())")).
+		WithArgs(campusServicesVersion).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+
+	mock.ExpectQuery("SELECT TABLE_NAME,COLUMN_NAME").
+		WillReturnRows(schemaRowsForVersion(campusServicesVersion))
+	expectTextColumns(mock)
+	mock.ExpectQuery("SELECT TABLE_NAME,INDEX_NAME,COLUMN_NAME,NON_UNIQUE").
+		WillReturnRows(indexRowsForVersion(campusServicesVersion))
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT COUNT(*) FROM schema_migrations WHERE version=?")).
+		WithArgs(campusServicesVersion).
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
+	for _, column := range requiredColumns {
+		if column.table != campusServicesTable {
+			continue
+		}
+		switch column.name {
+		case "contact_type", "contact_value", "contact_note":
+			mock.ExpectQuery("SELECT COUNT\\(\\*\\) FROM information_schema.COLUMNS").
+				WithArgs(campusServicesTable, column.name).
+				WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
+			statement := fmt.Sprintf(
+				"ALTER TABLE `%s` ADD COLUMN `%s` %s",
+				column.table, column.name, column.definition,
+			)
+			mock.ExpectExec(regexp.QuoteMeta(statement)).
+				WillReturnResult(sqlmock.NewResult(0, 0))
+		}
+	}
+	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO schema_migrations(version,applied_at) VALUES (?,NOW())")).
+		WithArgs(campusServiceContactVersion).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+
+	mock.ExpectQuery("SELECT TABLE_NAME,COLUMN_NAME").
+		WillReturnRows(schemaRowsForVersion(campusServiceContactVersion))
+	expectTextColumns(mock)
+	mock.ExpectQuery("SELECT TABLE_NAME,INDEX_NAME,COLUMN_NAME,NON_UNIQUE").
+		WillReturnRows(indexRowsForVersion(campusServiceContactVersion))
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT COUNT(*) FROM schema_migrations WHERE version=?")).
+		WithArgs(campusServiceContactVersion).
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
+
+	mock.ExpectExec(regexp.QuoteMeta(campusMaterialsCreateTable)).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec(regexp.QuoteMeta(campusMaterialTagsCreateTable)).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	for _, index := range indexes {
+		if index.table != campusMaterialsTable && index.table != campusMaterialTagsTable {
+			continue
+		}
+		mock.ExpectQuery("SELECT COLUMN_NAME,NON_UNIQUE").
+			WithArgs(index.table, index.name).
+			WillReturnRows(sqlmock.NewRows([]string{"COLUMN_NAME", "NON_UNIQUE"}))
+		kind := "INDEX"
+		if strings.HasPrefix(index.name, "uq_") {
+			kind = "UNIQUE INDEX"
+		}
+		statement := fmt.Sprintf("CREATE %s `%s` ON `%s` (%s)", kind, index.name, index.table, quoteColumns(index.columns))
+		mock.ExpectExec(regexp.QuoteMeta(statement)).
+			WillReturnResult(sqlmock.NewResult(0, 0))
+	}
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT COUNT(*) FROM campus_materials")).
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
+	for range campusMaterialSeed {
+		mock.ExpectExec("INSERT INTO campus_materials").
+			WillReturnResult(sqlmock.NewResult(1, 1))
+		mock.ExpectExec("INSERT INTO campus_material_tags").
+			WillReturnResult(sqlmock.NewResult(1, 1))
+	}
+	mock.ExpectExec(regexp.QuoteMeta("INSERT IGNORE INTO settings")).
+		WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO schema_migrations(version,applied_at) VALUES (?,NOW())")).
+		WithArgs(campusMaterialsVersion).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+
+	mock.ExpectQuery("SELECT TABLE_NAME,COLUMN_NAME").
+		WillReturnRows(schemaRowsForVersion(campusMaterialsVersion))
+	expectTextColumns(mock)
+	mock.ExpectQuery("SELECT TABLE_NAME,INDEX_NAME,COLUMN_NAME,NON_UNIQUE").
+		WillReturnRows(indexRowsForVersion(campusMaterialsVersion))
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT COUNT(*) FROM schema_migrations WHERE version=?")).
+		WithArgs(campusMaterialsVersion).
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
+
+	mock.ExpectQuery("SELECT COUNT\\(\\*\\) FROM information_schema.COLUMNS").
+		WithArgs(campusServicesTable, "offer_plans").
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
+	mock.ExpectExec(regexp.QuoteMeta("ALTER TABLE `campus_services` ADD COLUMN `offer_plans` MEDIUMTEXT NULL")).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO schema_migrations(version,applied_at) VALUES (?,NOW())")).
+		WithArgs(campusServiceOfferPlansVersion).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+
+	mock.ExpectQuery("SELECT TABLE_NAME,COLUMN_NAME").
+		WillReturnRows(schemaRowsForVersion(campusServiceOfferPlansVersion))
+	expectTextColumns(mock)
+	mock.ExpectQuery("SELECT TABLE_NAME,INDEX_NAME,COLUMN_NAME,NON_UNIQUE").
+		WillReturnRows(indexRowsForVersion(campusServiceOfferPlansVersion))
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT COUNT(*) FROM schema_migrations WHERE version=?")).
+		WithArgs(campusServiceOfferPlansVersion).
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
+	for _, name := range []string{"secondary_contact_type", "secondary_contact_value"} {
+		mock.ExpectQuery("SELECT COUNT\\(\\*\\) FROM information_schema.COLUMNS").
+			WithArgs(campusServicesTable, name).
+			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
+		definition := "VARCHAR(16) NOT NULL DEFAULT ''"
+		if name == "secondary_contact_value" {
+			definition = "VARCHAR(120) NOT NULL DEFAULT ''"
+		}
+		mock.ExpectExec(regexp.QuoteMeta("ALTER TABLE `campus_services` ADD COLUMN `" + name + "` " + definition)).
+			WillReturnResult(sqlmock.NewResult(0, 0))
+	}
+	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO schema_migrations(version,applied_at) VALUES (?,NOW())")).
 		WithArgs(Version).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
@@ -306,8 +434,16 @@ func TestEnsureAppliesRegisteredSafeMigrationFromBaseline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(applied) != 2 || applied[0] != generalEducationVersion || applied[1] != Version {
-		t.Fatalf("applied = %#v, want [%s %s]", applied, generalEducationVersion, Version)
+	if len(applied) != 6 || applied[0] != generalEducationVersion ||
+		applied[1] != campusServicesVersion ||
+		applied[2] != campusServiceContactVersion ||
+		applied[3] != campusMaterialsVersion ||
+		applied[4] != campusServiceOfferPlansVersion ||
+		applied[5] != Version {
+		t.Fatalf("applied = %#v, want [%s %s %s %s %s %s]",
+			applied, generalEducationVersion, campusServicesVersion,
+			campusServiceContactVersion, campusMaterialsVersion,
+			campusServiceOfferPlansVersion, Version)
 	}
 	if err = mock.ExpectationsWereMet(); err != nil {
 		t.Fatal(err)
@@ -404,7 +540,19 @@ func TestAutoSafeMigrationRequiresKnownBaseline(t *testing.T) {
 	if migration, ok := nextAutoSafeMigration(map[string]bool{BaselineVersion: true}); !ok || migration.to != generalEducationVersion {
 		t.Fatalf("migration=%#v ok=%v", migration, ok)
 	}
-	if migration, ok := nextAutoSafeMigration(map[string]bool{generalEducationVersion: true}); !ok || migration.to != Version {
+	if migration, ok := nextAutoSafeMigration(map[string]bool{generalEducationVersion: true}); !ok || migration.to != campusServicesVersion {
+		t.Fatalf("migration=%#v ok=%v", migration, ok)
+	}
+	if migration, ok := nextAutoSafeMigration(map[string]bool{campusServicesVersion: true}); !ok || migration.to != campusServiceContactVersion {
+		t.Fatalf("migration=%#v ok=%v", migration, ok)
+	}
+	if migration, ok := nextAutoSafeMigration(map[string]bool{campusServiceContactVersion: true}); !ok || migration.to != campusMaterialsVersion {
+		t.Fatalf("migration=%#v ok=%v", migration, ok)
+	}
+	if migration, ok := nextAutoSafeMigration(map[string]bool{campusMaterialsVersion: true}); !ok || migration.to != campusServiceOfferPlansVersion {
+		t.Fatalf("migration=%#v ok=%v", migration, ok)
+	}
+	if migration, ok := nextAutoSafeMigration(map[string]bool{campusServiceOfferPlansVersion: true}); !ok || migration.to != Version {
 		t.Fatalf("migration=%#v ok=%v", migration, ok)
 	}
 }

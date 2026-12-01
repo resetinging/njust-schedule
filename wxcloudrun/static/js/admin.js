@@ -493,6 +493,10 @@ document.querySelectorAll('.tab').forEach(tab => {
       loadCampusServices();
       loadCampusServiceLeads();
     }
+    if (t === 'materials' && !tabLoaded.materials) {
+      tabLoaded.materials = true;
+      loadCampusMaterials();
+    }
     if (t === 'feedback' && !tabLoaded.feedback) { tabLoaded.feedback = true; loadFeedback(); }
     if (t === 'system') {
       tabLoaded.system = true;
@@ -782,6 +786,10 @@ const CAMPUS_SCOPES = [
   ['nanjing', '南京校区'],
   ['jiangyin', '江阴校区']
 ];
+const CAMPUS_CONTACT_TYPES = [
+  ['wechat', '微信号'],
+  ['qq', 'QQ 号']
+];
 const CAMPUS_LEAD_STATUSES = [
   ['new', '新线索'],
   ['contacted', '已联系'],
@@ -793,7 +801,7 @@ let campusServicesState = [];
 let campusLeadsState = [];
 
 function normalizeCampusService(item) {
-  return Object.assign({
+  const normalized = Object.assign({
     id: boardID('campus'),
     category: 'graduate',
     provider_name: '',
@@ -804,6 +812,12 @@ function normalizeCampusService(item) {
     price_label: '',
     campus_scope: 'all',
     qualification_note: '',
+    contact_type: 'wechat',
+    contact_value: '',
+    contact_note: '',
+    secondary_contact_type: '',
+    secondary_contact_value: '',
+    offer_plans: [],
     sponsored: true,
     verified: false,
     enabled: false,
@@ -811,6 +825,53 @@ function normalizeCampusService(item) {
     start_date: boardDate(),
     end_date: ''
   }, item || {});
+  normalized.offer_plans = (normalized.offer_plans || []).map(plan => ({
+    title: String(plan && plan.title || ''),
+    data_label: String(plan && plan.data_label || ''),
+    broadband_label: String(plan && plan.broadband_label || ''),
+    benefits: Array.isArray(plan && plan.benefits) ? plan.benefits.slice() : []
+  }));
+  return normalized;
+}
+
+function splitPlanBenefits(value) {
+  return String(value || '').split(/[,，、]+/).map(v => v.trim()).filter(Boolean);
+}
+
+function renderOfferPlanEditor(plan, index) {
+  return `
+    <article class="bc-editor-item" data-plan-index="${index}">
+      <div class="bc-item-head">
+        <strong>${esc(plan.title || '新套餐')}</strong>
+        <button class="ghost tiny" data-plan-action="remove">删除</button>
+      </div>
+      <div class="bc-fields three">
+        <label>套餐名称<input class="bc-input" data-plan-field="title" maxlength="40"
+          value="${esc(plan.title || '')}" placeholder="例如：40套餐"></label>
+        <label>流量信息<input class="bc-input" data-plan-field="data_label" maxlength="80"
+          value="${esc(plan.data_label || '')}" placeholder="例如：80G 全国流量"></label>
+        <label>宽带信息<input class="bc-input" data-plan-field="broadband_label" maxlength="80"
+          value="${esc(plan.broadband_label || '')}" placeholder="例如：宿舍宽带"></label>
+      </div>
+      <label>其他权益（逗号分隔）<input class="bc-input" data-plan-field="benefits" maxlength="600"
+        value="${esc((plan.benefits || []).join('，'))}" placeholder="例如：20微信立减金或视频会员二选一，送100话费"></label>
+    </article>`;
+}
+
+function renderOfferPlansEditor(item) {
+  if (item.category !== 'operator') return '';
+  const plans = item.offer_plans || [];
+  return `
+    <section class="bc-editor-item">
+      <div class="bc-head">
+        <div>
+          <strong>电话卡套餐</strong>
+          <span class="dim">详情页只展示这里配置的套餐信息和联系方式。</span>
+        </div>
+        <button class="ghost small" data-plan-action="add">新增套餐</button>
+      </div>
+      ${plans.map(renderOfferPlanEditor).join('') || '<p class="bc-empty">还没有配置套餐。</p>'}
+    </section>`;
 }
 
 function renderCampusServiceEditor(item, index) {
@@ -844,16 +905,35 @@ function renderCampusServiceEditor(item, index) {
         <label>价格说明<input class="bc-input" data-field="price_label" maxlength="100"
           value="${esc(item.price_label || '')}" placeholder="例如：99 元起 / 面议"></label>
       </div>
+      ${renderOfferPlansEditor(item)}
       <div class="bc-fields two">
         <label>适用人群<input class="bc-input" data-field="audience" maxlength="120"
           value="${esc(item.audience || '')}" placeholder="例如：准备保研的大三学生"></label>
         <label>资质说明（公开）<input class="bc-input" data-field="qualification_note" maxlength="200"
           value="${esc(item.qualification_note || '')}" placeholder="例如：已核验营业执照与授权"></label>
       </div>
+      <div class="bc-fields three">
+        <label>第一联系类型<select class="bc-input" data-field="contact_type">
+          ${boardOptions(CAMPUS_CONTACT_TYPES, item.contact_type)}
+        </select></label>
+        <label>第一联系方式（公开）<input class="bc-input" data-field="contact_value" maxlength="120"
+          value="${esc(item.contact_value || '')}" placeholder="微信号或 QQ 号"></label>
+        <label>添加提示<input class="bc-input" data-field="contact_note" maxlength="100"
+          value="${esc(item.contact_note || '')}" placeholder="例如：添加请注明校园服务"></label>
+      </div>
+      <div class="bc-fields two">
+        <label>第二联系类型（可选）<select class="bc-input" data-field="secondary_contact_type">
+          <option value="" ${!item.secondary_contact_type ? 'selected' : ''}>不设置</option>
+          ${boardOptions(CAMPUS_CONTACT_TYPES, item.secondary_contact_type)}
+        </select></label>
+        <label>第二联系方式（公开）<input class="bc-input" data-field="secondary_contact_value" maxlength="120"
+          value="${esc(item.secondary_contact_value || '')}" placeholder="可再填写一个微信号或 QQ 号"></label>
+      </div>
       <label>卡片摘要（最多 300 字）<textarea class="ann-input bc-action" data-field="summary" maxlength="300"
         placeholder="摘要和详情至少填写一项">${esc(item.summary || '')}</textarea></label>
-      <label>服务详情（最多 6000 字）<textarea class="ann-input bc-body" data-field="details" maxlength="6000"
-        placeholder="服务内容、价格边界、有效期和售后说明">${esc(item.details || '')}</textarea></label>
+      <label>${item.category === 'graduate' || item.category === 'exam' ? '咨询要点（建议每行一条）' : '服务详情'}（最多 6000 字）
+        <textarea class="ann-input bc-body" data-field="details" maxlength="6000"
+          placeholder="${item.category === 'graduate' || item.category === 'exam' ? '例如：\n个人背景与目标梳理\n夏令营与预推免时间规划\n院校梯度建议' : '服务内容、价格边界、有效期和售后说明'}">${esc(item.details || '')}</textarea></label>
       <div class="bc-flags">
         <label class="chk-label"><input type="checkbox" data-field="sponsored" ${item.sponsored ? 'checked' : ''}> 合作推广</label>
         <label class="chk-label"><input type="checkbox" data-field="verified" ${item.verified ? 'checked' : ''}> 已完成审核</label>
@@ -883,14 +963,44 @@ function bindCampusServiceEditor() {
     } else {
       item[field] = event.target.value;
     }
+    if (field === 'category') renderCampusServices();
+  };
+  const updatePlan = (event) => {
+    const field = event.target.dataset.planField;
+    const planCard = event.target.closest('[data-plan-index]');
+    const serviceCard = event.target.closest('[data-index]');
+    if (!field || !planCard || !serviceCard) return;
+    const item = campusServicesState[Number(serviceCard.dataset.index)];
+    const plan = item && item.offer_plans[Number(planCard.dataset.planIndex)];
+    if (!plan) return;
+    if (field === 'benefits') plan.benefits = splitPlanBenefits(event.target.value);
+    else plan[field] = event.target.value;
   };
   container.addEventListener('input', update);
   container.addEventListener('change', update);
+  container.addEventListener('input', updatePlan);
+  container.addEventListener('change', updatePlan);
   container.addEventListener('click', (event) => {
+    const planButton = event.target.closest('[data-plan-action]');
+    const serviceCard = event.target.closest('[data-index]');
+    if (planButton && serviceCard) {
+      const item = campusServicesState[Number(serviceCard.dataset.index)];
+      if (!item) return;
+      if (!Array.isArray(item.offer_plans)) item.offer_plans = [];
+      if (planButton.dataset.planAction === 'add') {
+        item.offer_plans.push({ title: '', data_label: '', broadband_label: '宿舍宽带', benefits: [] });
+        renderCampusServices();
+      } else if (planButton.dataset.planAction === 'remove') {
+        const planCard = event.target.closest('[data-plan-index]');
+        if (!planCard) return;
+        item.offer_plans.splice(Number(planCard.dataset.planIndex), 1);
+        renderCampusServices();
+      }
+      return;
+    }
     const button = event.target.closest('[data-action="remove"]');
-    const card = event.target.closest('[data-index]');
-    if (!button || !card || !confirm('删除这条校园服务？保存后生效。')) return;
-    campusServicesState.splice(Number(card.dataset.index), 1);
+    if (!button || !serviceCard || !confirm('删除这条校园服务？保存后生效。')) return;
+    campusServicesState.splice(Number(serviceCard.dataset.index), 1);
     renderCampusServices();
   });
 }
@@ -915,9 +1025,12 @@ $('campusSaveServices').addEventListener('click', async () => {
   const button = $('campusSaveServices');
   button.disabled = true;
   try {
+    const services = campusServicesState.map(item => Object.assign({}, item, {
+      offer_plans: item.category === 'operator' ? (item.offer_plans || []) : []
+    }));
     const response = await api('/api/admin/campus-services', {
       method: 'POST',
-      body: JSON.stringify({ services: campusServicesState })
+      body: JSON.stringify({ services })
     });
     if (!response.success) throw new Error(response.message || '保存失败');
     campusServicesState = (response.services || []).map(normalizeCampusService);
@@ -929,6 +1042,177 @@ $('campusSaveServices').addEventListener('click', async () => {
     button.disabled = false;
   }
 });
+
+// ============================================================
+// 复习资料库
+// ============================================================
+let campusMaterialsState = [];
+let campusMaterialContactState = {
+  wechat: '',
+  qq: '',
+  contact_note: '添加微信或 QQ 联系'
+};
+let campusMaterialSearch = '';
+
+function normalizeCampusMaterial(item) {
+  return {
+    id: String(item && item.id || boardID('mat')),
+    name: String(item && item.name || ''),
+    description: String(item && item.description || ''),
+    price_cents: Number(item && item.price_cents) || 0,
+    enabled: item && item.enabled !== undefined ? !!item.enabled : true,
+    sort_order: Number(item && item.sort_order) || 0,
+    college_tags: Array.isArray(item && item.college_tags) ? item.college_tags.slice() : [],
+    major_tags: Array.isArray(item && item.major_tags) ? item.major_tags.slice() : []
+  };
+}
+
+function splitMaterialTags(value) {
+  return String(value || '').split(/[,，、]+/).map(v => v.trim()).filter(Boolean);
+}
+
+function renderCampusMaterialEditor(item, index) {
+  return `
+    <article class="bc-editor-item" data-material-index="${index}">
+      <div class="bc-item-head">
+        <strong>${esc(item.name || '新资料')}</strong>
+        <button class="ghost tiny" data-material-action="remove">删除</button>
+      </div>
+      <div class="bc-fields two">
+        <label>资料名称<input class="bc-input" data-material-field="name" maxlength="120"
+          value="${esc(item.name || '')}" placeholder="例如：数字信号处理"></label>
+        <label>价格（元）<input class="bc-input" data-material-field="price" type="number" min="0" max="100000" step="0.01"
+          value="${(Number(item.price_cents) / 100).toFixed(2)}"></label>
+      </div>
+      <div class="bc-fields two">
+        <label>学院标签（逗号分隔）<input class="bc-input" data-material-field="college_tags" maxlength="300"
+          value="${esc((item.college_tags || []).join('，'))}" placeholder="自动化学院，计算机学院"></label>
+        <label>专业标签（逗号分隔）<input class="bc-input" data-material-field="major_tags" maxlength="300"
+          value="${esc((item.major_tags || []).join('，'))}" placeholder="自动化类，电子信息类"></label>
+      </div>
+      <div class="bc-fields two">
+        <label>排序<input class="bc-input" data-material-field="sort_order" type="number"
+          min="-10000" max="10000" value="${Number(item.sort_order) || 0}"></label>
+        <label class="chk-label"><input type="checkbox" data-material-field="enabled" ${item.enabled ? 'checked' : ''}> 启用</label>
+      </div>
+      <label>资料说明（可选）<textarea class="ann-input bc-action" data-material-field="description" maxlength="1000"
+        placeholder="例如：包含试卷与答案解析">${esc(item.description || '')}</textarea></label>
+    </article>`;
+}
+
+function renderCampusMaterials() {
+  const query = campusMaterialSearch.toLowerCase();
+  const visible = campusMaterialsState
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => !query || item.name.toLowerCase().indexOf(query) >= 0);
+  $('campusMaterialList').innerHTML = visible
+    .map(({ item, index }) => renderCampusMaterialEditor(item, index)).join('') ||
+    '<p class="bc-empty">没有匹配的复习资料。</p>';
+  $('campusMaterialCount').value = `${visible.length} / ${campusMaterialsState.length}`;
+}
+
+function bindCampusMaterialEditor() {
+  const container = $('campusMaterialList');
+  const update = (event) => {
+    const field = event.target.dataset.materialField;
+    const card = event.target.closest('[data-material-index]');
+    if (!field || !card) return;
+    const item = campusMaterialsState[Number(card.dataset.materialIndex)];
+    if (!item) return;
+    if (field === 'price') {
+      item.price_cents = Math.max(0, Math.round((Number(event.target.value) || 0) * 100));
+    } else if (field === 'enabled') {
+      item.enabled = !!event.target.checked;
+    } else if (field === 'sort_order') {
+      item.sort_order = Number(event.target.value) || 0;
+    } else if (field === 'college_tags' || field === 'major_tags') {
+      item[field] = splitMaterialTags(event.target.value);
+    } else {
+      item[field] = event.target.value;
+    }
+  };
+  container.addEventListener('input', update);
+  container.addEventListener('change', update);
+  container.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-material-action="remove"]');
+    const card = event.target.closest('[data-material-index]');
+    if (!button || !card || !confirm('删除这份复习资料？保存后生效。')) return;
+    campusMaterialsState.splice(Number(card.dataset.materialIndex), 1);
+    renderCampusMaterials();
+  });
+}
+
+async function loadCampusMaterials() {
+  try {
+    const response = await api('/api/admin/campus-materials');
+    if (!response.success) throw new Error(response.message || '读取失败');
+    campusMaterialsState = (response.materials || []).map(normalizeCampusMaterial);
+    campusMaterialContactState = Object.assign(campusMaterialContactState, response.contact || {});
+    $('campusMaterialWechat').value = campusMaterialContactState.wechat || '';
+    $('campusMaterialQQ').value = campusMaterialContactState.qq || '';
+    $('campusMaterialContactNote').value = campusMaterialContactState.contact_note || '';
+    renderCampusMaterials();
+  } catch (error) {
+    alert('复习资料读取失败: ' + error.message);
+  }
+}
+
+$('campusAddMaterial').addEventListener('click', () => {
+  campusMaterialsState.unshift(normalizeCampusMaterial({
+    sort_order: campusMaterialsState.length ? campusMaterialsState[0].sort_order + 1 : 0
+  }));
+  renderCampusMaterials();
+});
+
+$('campusMaterialSearch').addEventListener('input', (event) => {
+  campusMaterialSearch = String(event.target.value || '').trim();
+  renderCampusMaterials();
+});
+
+$('campusSaveMaterials').addEventListener('click', async () => {
+  const button = $('campusSaveMaterials');
+  button.disabled = true;
+  try {
+    const response = await api('/api/admin/campus-materials', {
+      method: 'POST',
+      body: JSON.stringify({ materials: campusMaterialsState })
+    });
+    if (!response.success) throw new Error(response.message || '保存失败');
+    campusMaterialsState = (response.materials || []).map(normalizeCampusMaterial);
+    renderCampusMaterials();
+    loadCampusMaterials();
+    $('campusMaterialsStatus').textContent = '已保存 ' + new Date().toLocaleString('zh-CN');
+  } catch (error) {
+    alert('复习资料保存失败: ' + error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$('campusSaveMaterialContact').addEventListener('click', async () => {
+  const button = $('campusSaveMaterialContact');
+  button.disabled = true;
+  try {
+    const payload = {
+      wechat: $('campusMaterialWechat').value.trim(),
+      qq: $('campusMaterialQQ').value.trim(),
+      contact_note: $('campusMaterialContactNote').value.trim()
+    };
+    const response = await api('/api/admin/campus-material-contact', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+    if (!response.success) throw new Error(response.message || '保存失败');
+    campusMaterialContactState = response.contact || payload;
+    $('campusMaterialContactStatus').textContent = '已保存 ' + new Date().toLocaleString('zh-CN');
+  } catch (error) {
+    alert('复习资料联系方式保存失败: ' + error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+bindCampusMaterialEditor();
 
 function campusLeadStatusOptions(selected) {
   return CAMPUS_LEAD_STATUSES.map(([value, label]) =>

@@ -1,19 +1,15 @@
 package httpapi
 
 import (
-	"context"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/resetinging/njust-schedule/internal/config"
-	"github.com/resetinging/njust-schedule/internal/security"
-	"github.com/resetinging/njust-schedule/internal/session"
 	"github.com/resetinging/njust-schedule/internal/store"
 )
 
@@ -28,12 +24,14 @@ func TestPublicCampusServicesContract(t *testing.T) {
 	mock.ExpectQuery("SELECT id,COALESCE").
 		WillReturnRows(sqlmock.NewRows([]string{
 			"id", "category", "provider_name", "title", "summary", "details", "audience",
-			"price_label", "campus_scope", "qualification_note", "sponsored", "verified",
-			"enabled", "priority", "start_at", "end_at",
+			"price_label", "campus_scope", "qualification_note", "contact_type",
+			"contact_value", "contact_note", "secondary_contact_type",
+			"secondary_contact_value", "sponsored", "verified", "enabled",
+			"priority", "start_at", "end_at", "offer_plans",
 		}).AddRow(
 			"campus-1", "exam", "培训机构", "考研咨询", "公开摘要", "详情只在详情接口返回",
-			"在校生", "价格面议", "all", "已核验", true, true, true,
-			20, "2026-11-01", "",
+			"在校生", "价格面议", "all", "已核验", "wechat", "njust_service",
+			"添加请注明校园服务", "", "", true, true, true, 20, "2026-11-01", "", "[]",
 		))
 	server := &Server{
 		store: store.New(db), logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -55,6 +53,57 @@ func TestPublicCampusServicesContract(t *testing.T) {
 	}
 	if strings.Contains(body, "详情只在详情接口返回") {
 		t.Fatalf("public list should omit full details: %s", body)
+	}
+	if strings.Contains(body, "njust_service") || strings.Contains(body, `"contact_value"`) {
+		t.Fatalf("public list should omit contact fields: %s", body)
+	}
+	if strings.Contains(body, `"offer_plans"`) {
+		t.Fatalf("public list should omit offer plans: %s", body)
+	}
+	if err = mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPublicCampusServiceDetailIncludesContact(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	mock.ExpectQuery("SELECT id,COALESCE").
+		WithArgs("campus-1", sqlmock.AnyArg(), sqlmock.AnyArg()).
+		WillReturnRows(sqlmock.NewRows([]string{
+			"id", "category", "provider_name", "title", "summary", "details", "audience",
+			"price_label", "campus_scope", "qualification_note", "contact_type",
+			"contact_value", "contact_note", "secondary_contact_type",
+			"secondary_contact_value", "sponsored", "verified", "enabled",
+			"priority", "start_at", "end_at", "offer_plans",
+		}).AddRow(
+			"campus-1", "operator", "通信服务", "校园电话卡", "公开摘要", "完整详情",
+			"在校生", "价格面议", "all", "已核验", "qq", "12345678",
+			"添加请注明校园服务", "wechat", "njust_service", true, true, true, 20, "2026-11-01", "",
+			`[{"title":"40套餐","data_label":"80G 全国流量","broadband_label":"宿舍宽带","benefits":[]}]`,
+		))
+	server := &Server{
+		store: store.New(db), logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api/campus-services/campus-1", nil)
+	testHandler(t, server).ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+	body := recorder.Body.String()
+	for _, expected := range []string{
+		`"contact_type":"qq"`, `"contact_value":"12345678"`,
+		`"secondary_contact_type":"wechat"`, `"secondary_contact_value":"njust_service"`,
+		`"contact_note":"添加请注明校园服务"`, `"details":"完整详情"`,
+		`"offer_plans":[{"title":"40套餐","data_label":"80G 全国流量","broadband_label":"宿舍宽带","benefits":[]}]`,
+	} {
+		if !strings.Contains(body, expected) {
+			t.Fatalf("missing %s in %s", expected, body)
+		}
 	}
 	if err = mock.ExpectationsWereMet(); err != nil {
 		t.Fatal(err)
@@ -79,7 +128,7 @@ func TestAdminSaveCampusServicesValidatesBeforeWriting(t *testing.T) {
 		},
 		logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
-	payload := `{"services":[{"id":"campus-1","category":"exam","provider_name":"机构","title":"咨询","summary":"摘要","price_label":"面议","campus_scope":"all","enabled":true,"verified":false,"start_date":"2026-11-24"}]}`
+	payload := `{"services":[{"id":"campus-1","category":"exam","provider_name":"机构","title":"咨询","summary":"摘要","price_label":"面议","campus_scope":"all","contact_type":"wechat","contact_value":"njust_service","enabled":true,"verified":false,"start_date":"2026-11-24"}]}`
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPost, "/api/admin/campus-services", strings.NewReader(payload))
 	request.Header.Set("Content-Type", "application/json")
@@ -90,99 +139,16 @@ func TestAdminSaveCampusServicesValidatesBeforeWriting(t *testing.T) {
 	}
 }
 
-func TestCampusServiceLeadRequiresExplicitConsent(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	crypto, err := security.New(make([]byte, 32))
-	if err != nil {
-		t.Fatal(err)
-	}
-	sessions, err := session.NewManager(time.Hour, 10, "", crypto, logger)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer sessions.Close()
-	token, err := sessions.Add(context.Background(), &session.Session{
-		StudentID: "924101960123", StudentName: "测试用户",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := &Server{
-		sessions: sessions, crypto: crypto, logger: logger,
-	}
-	payload := `{"contact_type":"phone","contact":"13800138000","consent":false}`
+func TestCampusServiceLeadEndpointDisabled(t *testing.T) {
+	server := &Server{logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(
-		http.MethodPost, "/api/campus-services/campus-1/leads", strings.NewReader(payload),
+		http.MethodPost, "/api/campus-services/campus-1/leads",
+		strings.NewReader(`{"contact_type":"phone","contact":"13800138000"}`),
 	)
 	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set(tokenHeader, token)
 	testHandler(t, server).ServeHTTP(recorder, request)
-	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "同意") {
+	if recorder.Code != http.StatusGone || !strings.Contains(recorder.Body.String(), "直接联系") {
 		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
-	}
-}
-
-func TestCampusServiceLeadEncryptsAndPersistsConsent(t *testing.T) {
-	db, mock, err := sqlmock.New()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	key := make([]byte, 32)
-	for index := range key {
-		key[index] = byte(index + 1)
-	}
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	crypto, err := security.New(key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sessions, err := session.NewManager(time.Hour, 10, "", crypto, logger)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer sessions.Close()
-	token, err := sessions.Add(context.Background(), &session.Session{
-		StudentID: "924101960123", StudentName: "测试用户",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	mock.ExpectQuery("SELECT id,COALESCE").
-		WithArgs("campus-1", sqlmock.AnyArg(), sqlmock.AnyArg()).
-		WillReturnRows(sqlmock.NewRows([]string{
-			"id", "category", "provider_name", "title", "summary", "details", "audience",
-			"price_label", "campus_scope", "qualification_note", "sponsored", "verified",
-			"enabled", "priority", "start_at", "end_at",
-		}).AddRow(
-			"campus-1", "exam", "机构", "咨询", "摘要", "",
-			"在校生", "面议", "all", "已核验", true, true, true,
-			0, "2026-11-24", "",
-		))
-	mock.ExpectExec("INSERT INTO campus_service_leads").
-		WithArgs(
-			"campus-1", sqlmock.AnyArg(), "phone", sqlmock.AnyArg(),
-			"138****8000", sqlmock.AnyArg(), "希望了解课程", "campus-service-2026-11-24", 30,
-		).
-		WillReturnResult(sqlmock.NewResult(42, 1))
-	server := &Server{
-		cfg: config.Config{SessionKey: key}, store: store.New(db),
-		crypto: crypto, sessions: sessions,
-		logger: logger, rates: map[string][]time.Time{},
-	}
-	payload := `{"contact_type":"phone","contact":"13800138000","note":"希望了解课程","consent":true}`
-	recorder := httptest.NewRecorder()
-	request := httptest.NewRequest(
-		http.MethodPost, "/api/campus-services/campus-1/leads", strings.NewReader(payload),
-	)
-	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set(tokenHeader, token)
-	testHandler(t, server).ServeHTTP(recorder, request)
-	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"lead_id":42`) {
-		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
-	}
-	if err = mock.ExpectationsWereMet(); err != nil {
-		t.Fatal(err)
 	}
 }

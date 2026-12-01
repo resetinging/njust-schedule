@@ -92,6 +92,39 @@ func (s *Store) SetUserSetting(ctx context.Context, sid, key, value string) erro
 	return err
 }
 
+// CompareAndSetUserSetting updates a user setting only when its current value
+// still matches expected. It is used for user-editable JSON documents where a
+// stale tab must not silently overwrite a newer device's changes.
+func (s *Store) CompareAndSetUserSetting(ctx context.Context, sid, key, expected, value string) (bool, error) {
+	applied := false
+	err := s.transaction(ctx, func(tx *sql.Tx) error {
+		var current sql.NullString
+		err := tx.QueryRowContext(ctx, "SELECT v FROM user_settings WHERE student_id=? AND k=? FOR UPDATE", sid, key).Scan(&current)
+		exists := true
+		if errors.Is(err, sql.ErrNoRows) {
+			exists = false
+			err = nil
+		}
+		if err != nil {
+			return err
+		}
+		if current.String != expected {
+			return nil
+		}
+		if exists {
+			_, err = tx.ExecContext(ctx, "UPDATE user_settings SET v=?,updated_at=NOW() WHERE student_id=? AND k=?", value, sid, key)
+		} else {
+			_, err = tx.ExecContext(ctx, "INSERT INTO user_settings (student_id,k,v,updated_at) VALUES (?,?,?,NOW())", sid, key, value)
+		}
+		if err != nil {
+			return err
+		}
+		applied = true
+		return nil
+	})
+	return applied, err
+}
+
 func (s *Store) SetUserSettings(ctx context.Context, sid string, values map[string]string) error {
 	if len(values) == 0 {
 		return nil
