@@ -19,6 +19,68 @@ const TOKEN_KEY = 'token'
 // 相同 GET 在途请求复用: 页面启动、预取与状态轮询经常同时命中同一接口。
 const _inflightGets = Object.create(null)
 
+function defaultErrorCode(statusCode) {
+  if (statusCode === 400) return 'INVALID_REQUEST'
+  if (statusCode === 401) return 'UNAUTHORIZED'
+  if (statusCode === 403) return 'FORBIDDEN'
+  if (statusCode === 404) return 'NOT_FOUND'
+  if (statusCode === 409) return 'CONFLICT'
+  if (statusCode === 413) return 'PAYLOAD_TOO_LARGE'
+  if (statusCode === 429) return 'RATE_LIMITED'
+  if (statusCode === 502) return 'UPSTREAM_ERROR'
+  if (statusCode === 503) return 'SERVICE_UNAVAILABLE'
+  if (statusCode === 504) return 'UPSTREAM_TIMEOUT'
+  if (statusCode >= 500) return 'INTERNAL_ERROR'
+  return statusCode ? 'REQUEST_FAILED' : 'NETWORK_ERROR'
+}
+
+function logApiError(method, path, error) {
+  const entry = {
+    method,
+    path,
+    status: error.status_code || 0,
+    code: error.code || '',
+    rid: error.rid || '',
+    retryable: !!error.retryable,
+    message: error.message || ''
+  }
+  if (error.status_code >= 500 || error.code === 'NETWORK_ERROR' ||
+      error.code === 'REQUEST_TIMEOUT') {
+    console.error('[api-error]', entry)
+  } else if (error.code !== 'OFFLINE_CACHE') {
+    console.warn('[api-error]', entry)
+  }
+}
+
+function normalizeError(method, path, statusCode, payload, fallbackCode) {
+  const data = payload && typeof payload === 'object' ? payload : {}
+  const code = data.code || fallbackCode || defaultErrorCode(statusCode)
+  const retryable = typeof data.retryable === 'boolean'
+    ? data.retryable
+    : (statusCode >= 500 || statusCode === 429 || code === 'NETWORK_ERROR' || code === 'REQUEST_TIMEOUT')
+  let message = data.message || (statusCode ? ('服务器错误 ' + statusCode) : '网络请求失败，请稍后重试')
+  if (data.rid && statusCode >= 500 && message.indexOf(data.rid) < 0) {
+    message += '（请求编号 ' + data.rid + '）'
+  }
+  const error = Object.assign({}, data, {
+    success: false,
+    status_code: statusCode || 0,
+    code,
+    message,
+    retryable,
+    rid: data.rid || ''
+  })
+  logApiError(method, path, error)
+  return error
+}
+
+function normalizeSuccess(method, path, payload) {
+  if (payload && payload.success === false) {
+    return normalizeError(method, path, 200, payload, payload.code)
+  }
+  return payload
+}
+
 function _getRequestKey(path, data, token) {
   let body = ''
   try { body = JSON.stringify(data || {}) } catch (e) { body = String(data || '') }
@@ -58,7 +120,8 @@ function _request(method, path, data = {}, opts) {
   // 用户手动刷新(opts.force)时跳过节流, 直接重试网络 → 触发 401 自动重登
   if (!isLoginPath && storage.isOffline() && !(opts && opts.force)) {
     return Promise.resolve({
-      success: false, offline: true, message: '离线模式：显示本地缓存'
+      success: false, offline: true, code: 'OFFLINE_CACHE', retryable: true,
+      status_code: 0, rid: '', message: '离线模式：显示本地缓存'
     })
   }
 
@@ -69,18 +132,11 @@ function _request(method, path, data = {}, opts) {
       return autoRelogin().then((newToken) => {
         if (newToken) return send(newToken)
         clearSessionAndToast()
-        return {
-          success: false,
-          message: (payload && payload.message) || '登录已过期，请重新登录'
-        }
+        return normalizeError(method, path, 401, payload, 'UNAUTHORIZED')
       })
     }
     if (statusCode === 401 && !isLoginPath) clearSessionAndToast()
-    return Object.assign({}, payload || {}, {
-      success: false,
-      status_code: statusCode,
-      message: (payload && payload.message) || ('服务器错误 ' + statusCode)
-    })
+    return normalizeError(method, path, statusCode, payload)
   }
 
   const send = (token) => {
@@ -100,14 +156,15 @@ function _request(method, path, data = {}, opts) {
           data,
           timeout,
           success(res) {
-            if (res.statusCode === 200) resolve(res.data)
+            if (res.statusCode === 200) resolve(normalizeSuccess(method, path, res.data))
             else resolve(handleFail(res.statusCode, res.data))
           },
           fail(err) {
-            resolve({
-              success: false,
-              message: '网络请求失败: ' + (err.errMsg || '未知错误')
-            })
+            const timeout = /timeout/i.test(String(err && err.errMsg || ''))
+            resolve(normalizeError(method, path, 0, {
+              code: timeout ? 'REQUEST_TIMEOUT' : 'NETWORK_ERROR',
+              message: timeout ? '请求超时，请稍后重试' : '网络请求失败，请稍后重试'
+            }))
           }
         })
       })
@@ -125,14 +182,15 @@ function _request(method, path, data = {}, opts) {
         data,
         timeout,
         success(res) {
-          if (res.statusCode === 200) resolve(res.data)
+          if (res.statusCode === 200) resolve(normalizeSuccess(method, path, res.data))
           else resolve(handleFail(res.statusCode, res.data))
         },
         fail(err) {
-          resolve({
-            success: false,
-            message: `网络请求失败: ${err.errMsg || '未知错误'}`
-          })
+          const timeout = /timeout/i.test(String(err && err.errMsg || ''))
+          resolve(normalizeError(method, path, 0, {
+            code: timeout ? 'REQUEST_TIMEOUT' : 'NETWORK_ERROR',
+            message: timeout ? '请求超时，请稍后重试' : '网络请求失败，请稍后重试'
+          }))
         }
       })
     })

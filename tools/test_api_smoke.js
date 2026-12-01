@@ -228,7 +228,26 @@ async function check(name, fn) {
     const r = await api.saveScheduleCustomizations({ base_version: 6, semester: '2026-2027-1' })
     assert.strictEqual(r.success, false)
     assert.strictEqual(r.status_code, 409)
+    assert.strictEqual(r.code, 'CONFLICT')
+    assert.strictEqual(r.retryable, false)
     assert.strictEqual(r.version, 7)
+  })
+  await check('5xx 错误保留错误码和请求编号', async () => {
+    storage.setOffline(false)
+    storage.set('token', 'tok-error')
+    stubBoth((o) => o.success({
+      statusCode: 502,
+      data: {
+        success: false, code: 'JWC_BAD_RESPONSE',
+        message: '教务返回内容异常', retryable: true, rid: 'rid-502'
+      }
+    }))
+    const r = await api.getCourses()
+    assert.strictEqual(r.success, false)
+    assert.strictEqual(r.code, 'JWC_BAD_RESPONSE')
+    assert.strictEqual(r.retryable, true)
+    assert.strictEqual(r.rid, 'rid-502')
+    assert.ok(r.message.includes('rid-502'))
   })
 
   console.log('\n' + '='.repeat(52))
