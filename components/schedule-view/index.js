@@ -280,8 +280,9 @@ Component({
     async loadFirstWeekDate() {
       const sid = storage.getStudentId() || 'guest'
       // 后端按学期存储 first_week_date, 缓存键必须带学期
-      const sem = this.data.semester || storage.getSemester() || 'default'
-      const statusKey = 'cached_status_' + sid + '_' + sem
+      const semester = this.data.semester || storage.getSemester() || ''
+      const cacheSemester = semester || 'default'
+      const statusKey = 'cached_status_' + sid + '_' + cacheSemester
       const cache = storage.getCached(statusKey)
       const cachedVal = (cache && cache.first_week_date) || ''
       const age = cache && cache.t ? Date.now() - cache.t : Infinity
@@ -318,7 +319,7 @@ Component({
         this._applyFirstWeek(getDefaultFirstWeekDate(), false)
       }
       // 后端无值/网络失败 → 用教务教学周历校准(教务为准)
-      await this._syncFirstWeekFromCalendar(sem, statusKey, '')
+      await this._syncFirstWeekFromCalendar(semester, statusKey, '')
     },
 
     /** 从教务教学周历取第一周周一(后端 /api/calendar; 值由后端按"教务为准"落库) */

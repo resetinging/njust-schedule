@@ -203,6 +203,7 @@ function _request(method, path, data = {}, opts) {
 let _autoReloginPromise = null
 // 自动重登冷却: 智慧理工侧短时间内频繁登录会触发风控冻结, 失败后先冷静一段时间
 const RELOGIN_COOLDOWN_MS = 5 * 60 * 1000
+const RELOGIN_ATTEMPT_WINDOW_MS = 30 * 1000
 
 /**
  * 用记住的学号和密码自动重新登录（智慧理工 SSO, 服务端自动处理验证码）
@@ -219,6 +220,11 @@ function autoRelogin() {
   if (lastFail && Date.now() - lastFail < RELOGIN_COOLDOWN_MS) {
     return Promise.resolve(null)
   }
+  const lastAttempt = parseInt(storage.get('relogin_attempt_ts', '0'), 10) || 0
+  if (lastAttempt && Date.now() - lastAttempt < RELOGIN_ATTEMPT_WINDOW_MS) {
+    return Promise.resolve(null)
+  }
+  storage.set('relogin_attempt_ts', String(Date.now()))
   _autoReloginPromise = request('POST', '/api/login-webvpn', {
     student_id: sid,
     password: pwd,

@@ -3,17 +3,25 @@
  */
 const { request } = require('./core')
 
+function semesterParam(value) {
+  const text = String(value || '').trim()
+  if (!text || /^(default|undefined|null)$/i.test(text)) return ''
+  return text
+}
+
 /** 教学周历(第 N 周 → 日期; 后端全局缓存 7 天) */
 function getCalendar(semester) {
   const params = {}
-  if (semester) params.semester = semester
+  const value = semesterParam(semester)
+  if (value) params.semester = value
   return request('GET', '/api/calendar', params)
 }
 
 /** 强制刷新教学周历 */
 function refreshCalendar(semester) {
+  const value = semesterParam(semester)
   return request('POST', '/api/refresh-calendar',
-    semester ? { semester } : {}, { force: true })
+    value ? { semester: value } : {}, { force: true })
 }
 
 /** 专业培养方案(整份; 登录后后端会自动预抓一次) */

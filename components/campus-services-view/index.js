@@ -52,10 +52,14 @@ Component({
     serviceDetailExpanded: false,
 
     materialQuery: '',
+    materialFacetTab: 'college',
+    materialCollegeQuery: '',
+    materialMajorQuery: '',
     materialColleges: [],
     materialMajors: [],
     materialCollegeOptions: [],
     materialMajorOptions: [],
+    materialMajorTotal: 0,
     materials: [],
     materialTotal: 0,
     materialPage: 1,
@@ -273,6 +277,105 @@ Component({
       this.loadCampusMaterials(true)
     },
 
+    onMaterialFacetTabTap(e) {
+      const tab = String(e.currentTarget.dataset.tab || 'college')
+      if (tab === 'major' && !this.data.materialMajorTotal) return
+      this.setData({ materialFacetTab: tab === 'major' ? 'major' : 'college' })
+    },
+
+    onMaterialFacetInput(e) {
+      if (this.data.materialFacetTab === 'major') {
+        this.onMaterialMajorFilterInput(e)
+        return
+      }
+      this.onMaterialCollegeFilterInput(e)
+    },
+
+    onClearMaterialFacetSearch() {
+      if (this.data.materialFacetTab === 'major') {
+        this.onClearMaterialMajorFilter()
+        return
+      }
+      this.onClearMaterialCollegeFilter()
+    },
+
+    onResetMaterialFilters() {
+      this.setData({
+        materialCollegeQuery: '',
+        materialMajorQuery: '',
+        materialColleges: [],
+        materialMajors: [],
+        materialCollegeOptions: this._visibleMaterialOptions(
+          this._materialCollegeAll || this.data.materialCollegeOptions,
+          '',
+          []
+        ),
+        materialMajorOptions: this._visibleMaterialOptions(
+          this._materialMajorAll || this.data.materialMajorOptions,
+          '',
+          []
+        )
+      })
+      this.loadCampusMaterials(true)
+    },
+
+    onMaterialCollegeFilterInput(e) {
+      const query = String(e.detail.value || '')
+      this.setData({
+        materialCollegeQuery: query,
+        materialCollegeOptions: this._visibleMaterialOptions(
+          this._materialCollegeAll || this.data.materialCollegeOptions,
+          query,
+          this.data.materialColleges
+        )
+      })
+    },
+
+    onClearMaterialCollegeFilter() {
+      this.setData({
+        materialCollegeQuery: '',
+        materialCollegeOptions: this._visibleMaterialOptions(
+          this._materialCollegeAll || this.data.materialCollegeOptions,
+          '',
+          this.data.materialColleges
+        )
+      })
+    },
+
+    onMaterialMajorFilterInput(e) {
+      const query = String(e.detail.value || '')
+      this.setData({
+        materialMajorQuery: query,
+        materialMajorOptions: this._visibleMaterialOptions(
+          this._materialMajorAll || this.data.materialMajorOptions,
+          query,
+          this.data.materialMajors
+        )
+      })
+    },
+
+    onClearMaterialMajorFilter() {
+      this.setData({
+        materialMajorQuery: '',
+        materialMajorOptions: this._visibleMaterialOptions(
+          this._materialMajorAll || this.data.materialMajorOptions,
+          '',
+          this.data.materialMajors
+        )
+      })
+    },
+
+    _visibleMaterialOptions(allOptions, query, selected) {
+      const needle = String(query || '').trim().toLowerCase()
+      const activeValues = Array.isArray(selected) ? selected : []
+      return (allOptions || [])
+        .filter(item => {
+          const active = activeValues.includes(item.value)
+          return active || !needle || String(item.value || '').toLowerCase().indexOf(needle) >= 0
+        })
+        .map(item => Object.assign({}, item, { active: activeValues.includes(item.value) }))
+    },
+
     onMaterialCollegeTap(e) {
       const value = String(e.currentTarget.dataset.value || '')
       const selected = value
@@ -282,8 +385,11 @@ Component({
         : []
       this.setData({
         materialColleges: selected,
-        materialCollegeOptions: this.data.materialCollegeOptions.map(item =>
-          Object.assign({}, item, { active: selected.includes(item.value) }))
+        materialCollegeOptions: this._visibleMaterialOptions(
+          this._materialCollegeAll || this.data.materialCollegeOptions,
+          this.data.materialCollegeQuery,
+          selected
+        )
       })
       this.loadCampusMaterials(true)
     },
@@ -297,8 +403,11 @@ Component({
         : []
       this.setData({
         materialMajors: selected,
-        materialMajorOptions: this.data.materialMajorOptions.map(item =>
-          Object.assign({}, item, { active: selected.includes(item.value) }))
+        materialMajorOptions: this._visibleMaterialOptions(
+          this._materialMajorAll || this.data.materialMajorOptions,
+          this.data.materialMajorQuery,
+          selected
+        )
       })
       this.loadCampusMaterials(true)
     },
@@ -306,13 +415,30 @@ Component({
     loadMaterialMeta() {
       return api.getCampusMaterialMeta().then(res => {
         if (!res || !res.success) return
+        const collegeOptions = (res.colleges || []).map(item => Object.assign({}, item, {
+          active: this.data.materialColleges.includes(item.value)
+        }))
+        const majorOptions = (res.majors || []).map(item => Object.assign({}, item, {
+          active: this.data.materialMajors.includes(item.value)
+        }))
+        this._materialCollegeAll = collegeOptions
+        this._materialMajorAll = majorOptions
+        const facetTab = this.data.materialFacetTab === 'major' && !majorOptions.length
+          ? 'college'
+          : this.data.materialFacetTab
         this.setData({
-          materialCollegeOptions: (res.colleges || []).map(item => Object.assign({}, item, {
-            active: this.data.materialColleges.includes(item.value)
-          })),
-          materialMajorOptions: (res.majors || []).map(item => Object.assign({}, item, {
-            active: this.data.materialMajors.includes(item.value)
-          })),
+          materialFacetTab: facetTab,
+          materialCollegeOptions: this._visibleMaterialOptions(
+            collegeOptions,
+            this.data.materialCollegeQuery,
+            this.data.materialColleges
+          ),
+          materialMajorOptions: this._visibleMaterialOptions(
+            majorOptions,
+            this.data.materialMajorQuery,
+            this.data.materialMajors
+          ),
+          materialMajorTotal: majorOptions.length,
           materialContact: res.contact || null
         })
       }).catch(() => {})
@@ -421,6 +547,10 @@ Component({
       wx.setClipboardData({
         data: value,
         fail: () => wx.showToast({ title: '复制失败', icon: 'none' })
+      })
+      analytics.featureAction('services', 'services', {
+        action: 'material_contact_copy',
+        kind: type || 'wechat'
       })
     },
 

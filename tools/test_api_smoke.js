@@ -5,11 +5,13 @@
  * 用法: node tools/test_api_smoke.js [仓库根目录]
  */
 const assert = require('assert')
+const fs = require('fs')
 const path = require('path')
 
 const ROOT = path.resolve(process.argv[2] || path.join(__dirname, '..'))
 const store = new Map()
 let lastHeaders = {}
+let lastRequest = null
 
 global.wx = {
   getStorageSync: (k) => (store.has(k) ? store.get(k) : ''),
@@ -23,13 +25,13 @@ global.wx = {
   getWindowInfo: () => ({ windowWidth: 375, windowHeight: 667, safeArea: { bottom: 667 } }),
   // USE_LOCAL=true(本地/素材服务器联调)时请求走 wx.request, 这里同样给桩,
   // 让冒烟测试不依赖当前的路由开关
-  request: (o) => { lastHeaders = o.header || {}; o.success({
+  request: (o) => { lastRequest = o; lastHeaders = o.header || {}; o.success({
     statusCode: 200,
     data: { success: true, token: 'tok-1', student_id: '10001', student_name: '测试',
             semester: '2026-2027-1', credential_delete_token: 'del-1' }
   }) },
   cloud: {
-    callContainer: (o) => { lastHeaders = o.header || {}; o.success({
+    callContainer: (o) => { lastRequest = o; lastHeaders = o.header || {}; o.success({
       statusCode: 200,
       data: { success: true, token: 'tok-1', student_id: '10001', student_name: '测试',
               semester: '2026-2027-1', credential_delete_token: 'del-1' }
@@ -188,12 +190,37 @@ async function check(name, fn) {
     const r = await api.getDataRefreshStatus()
     assert.strictEqual(r.data_refresh.state, 'running')
   })
+  await check('校历请求过滤缓存占位学期', async () => {
+    storage.setOffline(false)
+    storage.set('token', 'tok-semester')
+    const requests = []
+    stubBoth((o) => {
+      requests.push(o)
+      o.success({ statusCode: 200, data: { success: true } })
+    })
+    await api.getCalendar('default')
+    await api.refreshCalendar('undefined')
+    assert.strictEqual(requests.length, 2)
+    assert.ok(!Object.prototype.hasOwnProperty.call(requests[0].data || {}, 'semester'))
+    assert.ok(!Object.prototype.hasOwnProperty.call(requests[1].data || {}, 'semester'))
+  })
+  await check('课表页区分缓存学期与真实请求学期', () => {
+    const source = fs.readFileSync(
+      path.join(ROOT, 'components', 'schedule-view', 'index.js'),
+      'utf8'
+    )
+    assert.ok(source.includes("const semester = this.data.semester || storage.getSemester() || ''"))
+    assert.ok(source.includes("const cacheSemester = semester || 'default'"))
+    assert.ok(source.includes('this._syncFirstWeekFromCalendar(semester'))
+    assert.ok(!source.includes('this._syncFirstWeekFromCalendar(sem,'))
+  })
   await check('自动重登成功后退出离线模式', async () => {
     storage.setStudentId('10001')
     storage.set('saved_password', 'pwd')
     storage.setOffline(true)
     storage.remove('token')
     storage.remove('relogin_fail_ts')
+    storage.remove('relogin_attempt_ts')
     stubBoth((o) => o.success({
       statusCode: 200,
       data: { success: true, token: 'tok-relogin', semester: '2026-2027-1' }
@@ -202,6 +229,25 @@ async function check(name, fn) {
     assert.strictEqual(token, 'tok-relogin')
     assert.strictEqual(storage.get('token'), 'tok-relogin')
     assert.strictEqual(storage.isOffline(), false)
+  })
+  await check('自动重登短时间重复尝试被冷却', async () => {
+    storage.setOffline(true)
+    storage.remove('token')
+    storage.remove('relogin_fail_ts')
+    storage.remove('relogin_attempt_ts')
+    let called = 0
+    stubBoth((o) => {
+      called++
+      setTimeout(() => o.success({
+        statusCode: 200,
+        data: { success: true, token: 'tok-once' }
+      }), 10)
+    })
+    const [a, b] = await Promise.all([api.autoRelogin(), api.autoRelogin()])
+    assert.strictEqual(a, 'tok-once')
+    assert.strictEqual(b, 'tok-once')
+    assert.strictEqual(called, 1)
+    storage.setOffline(false)
   })
   await check('测试连接绕过离线短路并返回 ok 状态', async () => {
     storage.setOffline(true)

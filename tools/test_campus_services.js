@@ -138,6 +138,15 @@ function service(overrides) {
   assert(!wxml.includes('page-container'), '不得新增 page-container')
   assert(wxml.includes('selectedService.contacts') && wxml.includes('contact-action-value'), '详情应支持复制多个管理员联系方式')
   assert(wxml.includes('materialContact.wechat') && wxml.includes('materialContact.qq'), '复习资料应同时展示微信和 QQ')
+  assert(wxml.includes('material-contact-bar') && wxml.includes('material-contact-account'), '资料列表页应提供简洁的共享联系方式')
+  assert(!wxml.includes('无需打开资料即可复制') && !wxss.includes('.material-contact-panel'), '资料列表联系方式不应保留提示文案和卡片背景')
+  assert(!wxml.includes('selectedMaterial.collegeText') && !wxml.includes('selectedMaterial.majorText'), '资料详情顶部不应重复展示学院和专业摘要')
+  assert(wxml.includes('selectedMaterial.college_tags') && wxml.includes('selectedMaterial.major_tags'), '资料详情正文应保留完整学院和专业标签')
+  assert(wxml.includes('搜索学院') && wxml.includes('搜索专业'), '学院和专业标签应支持输入搜索')
+  assert(wxml.includes('onMaterialFacetTabTap') && wxml.includes('onMaterialFacetInput'), '学院和专业应使用统一筛选区和本地搜索')
+  assert(wxml.includes('onResetMaterialFilters') && wxml.includes('material-filter-count'), '筛选区应显示已选数量并支持重置')
+  assert(wxss.includes('.material-filter-panel') && wxss.includes('.material-filter-tab'), '统一筛选区应有独立标签样式')
+  assert(wxss.includes('.material-facet-search') && wxss.includes('.material-facet-empty'), '标签搜索和空态应有独立样式')
   assert(wxml.includes('selectedService.isOperator') && wxml.includes('selectedService.offer_plans'), '电话卡应使用结构化套餐详情')
   assert(wxml.includes('phone-plan-list') && wxss.includes('.phone-plan-card'), '电话卡详情应有独立套餐卡片样式')
   assert(wxml.includes('selectedService.isConsultation') && wxml.includes('consult-list'), '保研考研应使用精简咨询详情')
@@ -208,8 +217,15 @@ function service(overrides) {
   assert.strictEqual(calls[calls.length - 1].name, 'material-list')
   metaDeferred.resolve({
     success: true,
-    colleges: [{ value: '计算机学院', count: 2 }],
-    majors: [{ value: '计算机类', count: 2 }],
+    colleges: [
+      { value: '计算机科学与工程学院', count: 2 },
+      { value: '自动化学院', count: 1 }
+    ],
+    majors: [
+      { value: '计算机科学与技术', count: 2 },
+      { value: '软件工程', count: 1 },
+      { value: '自动化', count: 1 }
+    ],
     contact: { wechat: 'material_wx', qq: '12345678', contact_note: '添加请注明来意' }
   })
   categoryDeferred.resolve({
@@ -225,6 +241,56 @@ function service(overrides) {
   assert.strictEqual(instance.data.materials.length, 1)
   assert.strictEqual(instance.data.materials[0].priceText, '10 元')
   assert.strictEqual(instance.data.materialContact.wechat, 'material_wx')
+  assert.strictEqual(instance.data.materialCollegeOptions.length, 2, '学院默认应展示全部选项')
+  assert.strictEqual(instance.data.materialMajorOptions.length, 3, '专业默认应展示全部选项')
+  assert.strictEqual(instance.data.materialFacetTab, 'college', '筛选区默认应显示学院')
+
+  const materialListCallsBeforeFilter = calls.filter(call => call.name === 'material-list').length
+  instance.onMaterialFacetInput({ detail: { value: '自动' } })
+  assert.deepStrictEqual(instance.data.materialCollegeOptions.map(item => item.value), ['自动化学院'])
+  assert.strictEqual(calls.filter(call => call.name === 'material-list').length, materialListCallsBeforeFilter, '输入学院关键词不应立即请求资料')
+
+  instance.setData({ materialColleges: ['计算机科学与工程学院'] })
+  instance.onMaterialCollegeFilterInput({ detail: { value: '不存在的学院' } })
+  assert.deepStrictEqual(instance.data.materialCollegeOptions.map(item => item.value), ['计算机科学与工程学院'], '已选学院应在搜索时保持可见')
+  assert.strictEqual(instance.data.materialCollegeOptions[0].active, true)
+  instance.onClearMaterialCollegeFilter()
+  assert.strictEqual(instance.data.materialCollegeQuery, '')
+  assert.strictEqual(instance.data.materialCollegeOptions.length, 2)
+
+  instance.onMaterialFacetTabTap({ currentTarget: { dataset: { tab: 'major' } } })
+  assert.strictEqual(instance.data.materialFacetTab, 'major')
+  instance.onMaterialFacetInput({ detail: { value: '软件' } })
+  assert.deepStrictEqual(instance.data.materialMajorOptions.map(item => item.value), ['软件工程'])
+  instance.onClearMaterialMajorFilter()
+  assert.strictEqual(instance.data.materialMajorQuery, '')
+  assert.strictEqual(instance.data.materialMajorOptions.length, 3)
+
+  instance.setData({
+    materialColleges: ['计算机科学与工程学院'],
+    materialMajors: ['软件工程'],
+    materialCollegeQuery: '计算机',
+    materialMajorQuery: '软件'
+  })
+  const resetDeferred = deferred()
+  materialListResponses.push(resetDeferred)
+  instance.onResetMaterialFilters()
+  assert.deepStrictEqual(instance.data.materialColleges, [])
+  assert.deepStrictEqual(instance.data.materialMajors, [])
+  assert.strictEqual(instance.data.materialCollegeQuery, '')
+  assert.strictEqual(instance.data.materialMajorQuery, '')
+  resetDeferred.resolve({
+    success: true,
+    materials: [{
+      id: 'mat-cs-compiler', name: '编译原理', price_cents: 1000,
+      college_tags: ['计算机科学与工程学院'], major_tags: ['软件工程'], enabled: true
+    }],
+    total: 1,
+    has_more: false
+  })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  instance.onCopyMaterialContact({ currentTarget: { dataset: { type: 'wechat' } } })
+  assert.deepStrictEqual(clipboardCalls, ['material_wx'])
 
   const materialDetail = deferred()
   materialDetailResponses.push(materialDetail)
@@ -238,7 +304,7 @@ function service(overrides) {
   assert.strictEqual(instance.data.showMaterialSheet, true)
   assert.strictEqual(instance.data.selectedMaterial.name, '编译原理')
   instance.onCopyMaterialContact({ currentTarget: { dataset: { type: 'qq' } } })
-  assert.deepStrictEqual(clipboardCalls, ['12345678'])
+  assert.deepStrictEqual(clipboardCalls, ['material_wx', '12345678'])
   instance.onCloseMaterialSheet()
 
   const phoneService = service({
@@ -269,9 +335,9 @@ function service(overrides) {
   assert.strictEqual(instance.data.selectedService.contacts.length, 2)
   assert.deepStrictEqual(instance.data.selectedService.contacts.map(item => item.label), ['微信号', 'QQ 号'])
   instance.onCopyContact({ currentTarget: { dataset: { type: 'qq' } } })
-  assert.deepStrictEqual(clipboardCalls, ['12345678', '87654321'])
+  assert.deepStrictEqual(clipboardCalls, ['material_wx', '12345678', '87654321'])
   instance.onCopyContact({ currentTarget: { dataset: { type: 'wechat' } } })
-  assert.deepStrictEqual(clipboardCalls, ['12345678', '87654321', 'njust_service'])
+  assert.deepStrictEqual(clipboardCalls, ['material_wx', '12345678', '87654321', 'njust_service'])
 
   instance.onCloseSheet()
   assert.strictEqual(instance.data.showSheet, false)

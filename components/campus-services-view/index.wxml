@@ -95,39 +95,91 @@
           </view>
         </view>
 
-        <view class="material-facet">
-          <text class="material-facet-title">学院</text>
-          <scroll-view class="material-chip-scroll" scroll-x enhanced show-scrollbar="{{false}}">
-            <view class="material-chip-row">
-              <view class="material-chip tap {{!materialColleges.length ? 'is-active' : ''}}"
-                    data-value="" bindtap="onMaterialCollegeTap">全部</view>
-              <view class="material-chip tap {{item.active ? 'is-active' : ''}}"
-                    wx:for="{{materialCollegeOptions}}" wx:key="value"
-                    data-value="{{item.value}}" bindtap="onMaterialCollegeTap">
-                {{item.value}} {{item.count}}
+        <view class="material-filter-panel">
+          <view class="material-filter-top">
+            <view class="material-filter-tabs">
+              <view class="material-filter-tab tap {{materialFacetTab === 'college' ? 'is-active' : ''}}"
+                    data-tab="college" bindtap="onMaterialFacetTabTap">
+                <text>学院</text>
+                <text class="material-filter-count" wx:if="{{materialColleges.length}}">{{materialColleges.length}}</text>
+              </view>
+              <view class="material-filter-tab tap {{materialFacetTab === 'major' ? 'is-active' : ''}}"
+                    wx:if="{{materialMajorTotal}}" data-tab="major" bindtap="onMaterialFacetTabTap">
+                <text>专业</text>
+                <text class="material-filter-count" wx:if="{{materialMajors.length}}">{{materialMajors.length}}</text>
               </view>
             </view>
-          </scroll-view>
-        </view>
+            <view class="material-filter-reset tap"
+                  wx:if="{{materialColleges.length || materialMajors.length}}"
+                  bindtap="onResetMaterialFilters">重置</view>
+          </view>
 
-        <view class="material-facet" wx:if="{{materialMajorOptions.length}}">
-          <text class="material-facet-title">专业</text>
-          <scroll-view class="material-chip-scroll" scroll-x enhanced show-scrollbar="{{false}}">
-            <view class="material-chip-row">
-              <view class="material-chip tap {{!materialMajors.length ? 'is-active' : ''}}"
-                    data-value="" bindtap="onMaterialMajorTap">全部</view>
-              <view class="material-chip tap {{item.active ? 'is-active' : ''}}"
-                    wx:for="{{materialMajorOptions}}" wx:key="value"
-                    data-value="{{item.value}}" bindtap="onMaterialMajorTap">
-                {{item.value}} {{item.count}}
-              </view>
+          <view class="material-facet-search">
+            <icon name="search" size="20" color="#8A98A8" />
+            <input class="material-facet-search-input"
+                   value="{{materialFacetTab === 'college' ? materialCollegeQuery : materialMajorQuery}}"
+                   maxlength="40" confirm-type="search"
+                   placeholder="{{materialFacetTab === 'college' ? '搜索学院' : '搜索专业'}}"
+                   bindinput="onMaterialFacetInput" />
+            <view class="material-facet-search-clear tap"
+                  wx:if="{{(materialFacetTab === 'college' && materialCollegeQuery) || (materialFacetTab === 'major' && materialMajorQuery)}}"
+                  bindtap="onClearMaterialFacetSearch">
+              <icon name="close" size="18" color="#9AA4B0" />
             </view>
-          </scroll-view>
+          </view>
+
+          <block wx:if="{{materialFacetTab === 'college'}}">
+            <scroll-view class="material-chip-scroll" scroll-x enhanced show-scrollbar="{{false}}">
+              <view class="material-chip-row">
+                <view class="material-chip tap {{!materialColleges.length ? 'is-active' : ''}}"
+                      data-value="" bindtap="onMaterialCollegeTap">全部</view>
+                <view class="material-chip tap {{item.active ? 'is-active' : ''}}"
+                      wx:for="{{materialCollegeOptions}}" wx:key="value"
+                      data-value="{{item.value}}" bindtap="onMaterialCollegeTap">
+                  {{item.value}} {{item.count}}
+                </view>
+              </view>
+            </scroll-view>
+            <text class="material-facet-empty"
+                  wx:if="{{materialCollegeQuery && !materialCollegeOptions.length}}">未找到匹配的学院</text>
+          </block>
+
+          <block wx:else>
+            <scroll-view class="material-chip-scroll" scroll-x enhanced show-scrollbar="{{false}}">
+              <view class="material-chip-row">
+                <view class="material-chip tap {{!materialMajors.length ? 'is-active' : ''}}"
+                      data-value="" bindtap="onMaterialMajorTap">全部</view>
+                <view class="material-chip tap {{item.active ? 'is-active' : ''}}"
+                      wx:for="{{materialMajorOptions}}" wx:key="value"
+                      data-value="{{item.value}}" bindtap="onMaterialMajorTap">
+                  {{item.value}} {{item.count}}
+                </view>
+              </view>
+            </scroll-view>
+            <text class="material-facet-empty"
+                  wx:if="{{materialMajorQuery && !materialMajorOptions.length}}">未找到匹配的专业</text>
+          </block>
         </view>
 
         <view class="material-summary">
           <text>{{materialTotal}} 份资料</text>
           <text wx:if="{{materialColleges.length || materialMajors.length}}">{{materialColleges.length}} 个学院 · {{materialMajors.length}} 个专业</text>
+        </view>
+
+        <view class="material-contact-bar"
+              wx:if="{{materialContact && (materialContact.wechat || materialContact.qq)}}">
+          <view class="material-contact-line tap" wx:if="{{materialContact.wechat}}"
+                data-type="wechat" bindtap="onCopyMaterialContact" aria-label="复制资料微信号">
+            <text class="material-contact-kind">微信</text>
+            <text class="material-contact-account">{{materialContact.wechat}}</text>
+            <text class="material-contact-action">复制</text>
+          </view>
+          <view class="material-contact-line tap" wx:if="{{materialContact.qq}}"
+                data-type="qq" bindtap="onCopyMaterialContact" aria-label="复制资料 QQ 号">
+            <text class="material-contact-kind">QQ</text>
+            <text class="material-contact-account">{{materialContact.qq}}</text>
+            <text class="material-contact-action">复制</text>
+          </view>
         </view>
 
         <view class="material-list" wx:if="{{materials.length}}">
@@ -285,9 +337,8 @@
       <view class="sheet-handle"></view>
       <view class="sheet-head">
         <view class="sheet-heading">
-          <text class="detail-category">{{selectedMaterial.collegeText || '复习资料'}}</text>
+          <text class="detail-category">复习资料</text>
           <text class="detail-title">{{selectedMaterial.name}}</text>
-          <text class="detail-provider">{{selectedMaterial.majorText || '资料详情'}}</text>
         </view>
         <view class="detail-close tap" bindtap="onCloseMaterialSheet">
           <icon name="close" size="30" color="#6B7684" />
