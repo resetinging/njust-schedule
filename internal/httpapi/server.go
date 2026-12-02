@@ -61,6 +61,9 @@ type Server struct {
 	rateMu sync.Mutex
 	rates  map[string][]time.Time
 
+	loginFlightMu sync.Mutex
+	loginFlights  map[string]*loginFlight
+
 	adminStarted   time.Time
 	adminMu        sync.Mutex
 	adminTotal     int64
@@ -97,6 +100,12 @@ type inflight struct {
 	value   any
 	err     error
 	waiters int
+}
+
+type loginFlight struct {
+	done    chan struct{}
+	payload map[string]any
+	err     error
 }
 
 type requestRecord struct {

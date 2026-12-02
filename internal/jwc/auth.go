@@ -13,6 +13,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/PuerkitoBio/goquery"
 )
 
 const randomAlphabet = "ABCDEFGHJKMNPQRSTWXYZabcdefhijkmnprstwxyz2345678"
@@ -62,24 +64,29 @@ func bytesRepeat(value byte, count int) []byte {
 func (c *Client) Login(ctx context.Context, studentID, password string) error {
 	c.StudentID = strings.TrimSpace(studentID)
 	c.LastError = ""
-	resp, err := c.request(ctx, http.MethodGet, SSOLoginURL, nil)
-	if err != nil {
-		return fmt.Errorf("无法连接智慧理工统一认证: %w", err)
-	}
-	raw, err := readResponse(resp)
+	resp, raw, doc, err := c.readSSOLoginPage(ctx)
 	if err != nil {
 		return err
 	}
 	if !strings.Contains(resp.Request.URL.String(), "authserver/login") {
 		return c.finishAccountSSO(ctx, "sso")
 	}
-	doc, err := parseDocument(raw)
-	if err != nil {
-		return err
+	form := findPasswordLoginForm(doc)
+	if form == nil || form.Length() == 0 {
+		if err = waitSSOLoginRetry(ctx); err != nil {
+			return err
+		}
+		resp, raw, doc, err = c.readSSOLoginPage(ctx)
+		if err != nil {
+			return err
+		}
+		if !strings.Contains(resp.Request.URL.String(), "authserver/login") {
+			return c.finishAccountSSO(ctx, "sso")
+		}
+		form = findPasswordLoginForm(doc)
 	}
-	form := doc.Find("form#pwdFromId").First()
-	if form.Length() == 0 {
-		return fmt.Errorf("未找到智慧理工登录表单")
+	if form == nil || form.Length() == 0 {
+		return ssoLoginPageError("未找到智慧理工登录表单", resp, doc, raw)
 	}
 	loginForm := parseForm(form)
 	if err := validatePostForm(loginForm); err != nil {
@@ -179,10 +186,10 @@ func (c *Client) Login(ctx context.Context, studentID, password string) error {
 				}
 				return ErrCaptchaRequired
 			}
-			return fmt.Errorf("智慧理工登录失败: %s", tip)
+			return fmt.Errorf("%w: %s", ErrInvalidCredentials, tip)
 		}
 		if loginResp.StatusCode == http.StatusUnauthorized {
-			return fmt.Errorf("智慧理工账号或密码错误")
+			return ErrInvalidCredentials
 		}
 		hasTicket := false
 		for _, cookie := range c.Cookies() {
@@ -201,6 +208,125 @@ func (c *Client) Login(ctx context.Context, studentID, password string) error {
 		return c.finishAccountSSO(ctx, "sso")
 	}
 	return ErrCaptchaRequired
+}
+
+func waitSSOLoginRetry(ctx context.Context) error {
+	timer := time.NewTimer(200 * time.Millisecond)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (c *Client) readSSOLoginPage(ctx context.Context) (*http.Response, []byte, *goquery.Document, error) {
+	resp, err := c.request(ctx, http.MethodGet, SSOLoginURL, nil)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("无法连接智慧理工统一认证: %w", err)
+	}
+	raw, err := readResponse(resp)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return resp, raw, nil, fmt.Errorf("%w: 登录页返回 HTTP %d，最终地址 %s，响应 %d 字节",
+			ErrLoginPageUnavailable, resp.StatusCode, safeSSOURL(resp), len(raw))
+	}
+	doc, err := parseDocument(raw)
+	if err != nil {
+		return resp, raw, nil, fmt.Errorf("%w: 无法解析登录页: %v", ErrLoginPageUnavailable, err)
+	}
+	return resp, raw, doc, nil
+}
+
+func findPasswordLoginForm(doc *goquery.Document) *goquery.Selection {
+	form := doc.Find("form#pwdFromId").First()
+	if form.Length() > 0 {
+		return form
+	}
+	var found *goquery.Selection
+	doc.Find("form").EachWithBreak(func(_ int, candidate *goquery.Selection) bool {
+		hasUsername := candidate.Find("input[name='username']").Length() > 0
+		hasPassword := candidate.Find("input[name='password'],input[name='passwordText']").Length() > 0
+		if hasUsername && hasPassword {
+			found = candidate
+			return false
+		}
+		return true
+	})
+	return found
+}
+
+func findQRLoginForm(doc *goquery.Document) *goquery.Selection {
+	form := doc.Find("form#qrLoginForm").First()
+	if form.Length() > 0 {
+		return form
+	}
+	var found *goquery.Selection
+	doc.Find("form").EachWithBreak(func(_ int, candidate *goquery.Selection) bool {
+		action, _ := candidate.Attr("action")
+		if strings.Contains(action, "qrLogin") || candidate.Find("input[name='uuid']").Length() > 0 {
+			found = candidate
+			return false
+		}
+		return true
+	})
+	if found != nil {
+		return found
+	}
+	return findPasswordLoginForm(doc)
+}
+
+func ssoLoginPageError(prefix string, resp *http.Response, doc *goquery.Document, raw []byte) error {
+	title := ""
+	markers := []string{}
+	if doc != nil {
+		title = clipSSOText(strings.TrimSpace(doc.Find("title").First().Text()), 80)
+		text := string(raw)
+		for _, marker := range []struct {
+			label string
+			text  string
+		}{
+			{"账号表单", "pwdFromId"},
+			{"二维码表单", "qrLoginForm"},
+			{"访问频繁", "访问频繁"},
+			{"出错页", "出错啦"},
+			{"维护", "维护"},
+			{"验证码", "验证码"},
+		} {
+			if strings.Contains(text, marker.text) {
+				markers = append(markers, marker.label)
+			}
+		}
+	}
+	if len(markers) == 0 {
+		markers = append(markers, "无已知标记")
+	}
+	status := 0
+	if resp != nil {
+		status = resp.StatusCode
+	}
+	return fmt.Errorf("%w: %s（HTTP %d，最终地址 %s，响应 %d 字节，标题 %q，标记 %s）",
+		ErrLoginPageUnavailable, prefix, status, safeSSOURL(resp), len(raw), title, strings.Join(markers, ","))
+}
+
+func safeSSOURL(resp *http.Response) string {
+	if resp == nil || resp.Request == nil || resp.Request.URL == nil {
+		return ""
+	}
+	u := *resp.Request.URL
+	u.RawQuery = ""
+	return u.String()
+}
+
+func clipSSOText(value string, limit int) string {
+	runes := []rune(strings.Join(strings.Fields(value), " "))
+	if len(runes) <= limit {
+		return string(runes)
+	}
+	return string(runes[:limit]) + "…"
 }
 
 func (c *Client) solveCaptcha(ctx context.Context) (string, error) {

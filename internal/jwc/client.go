@@ -33,9 +33,11 @@ const (
 )
 
 var (
-	ErrSessionExpired  = errors.New("会话已过期，请重新登录")
-	ErrCaptchaRequired = errors.New("智慧理工要求验证码，请改用二维码登录")
-	ErrBadResponse     = errors.New("教务响应格式异常")
+	ErrSessionExpired       = errors.New("会话已过期，请重新登录")
+	ErrCaptchaRequired      = errors.New("智慧理工要求验证码，请改用二维码登录")
+	ErrBadResponse          = errors.New("教务响应格式异常")
+	ErrLoginPageUnavailable = errors.New("智慧理工登录页暂不可用")
+	ErrInvalidCredentials   = errors.New("智慧理工账号或密码错误")
 )
 
 type Client struct {
@@ -132,6 +134,8 @@ func (c *Client) request(ctx context.Context, method, rawURL string, form url.Va
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36")
 	req.Header.Set("Accept-Language", "zh-CN,zh;q=0.9")
+	req.Header.Set("Cache-Control", "no-cache, no-store")
+	req.Header.Set("Pragma", "no-cache")
 	if form != nil {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}

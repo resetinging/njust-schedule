@@ -25,6 +25,7 @@ const (
 	errorCodeJWNetwork          = "JWC_UPSTREAM_NETWORK"
 	errorCodeJWHTTPStatus       = "JWC_UPSTREAM_HTTP"
 	errorCodeJWBadResponse      = "JWC_BAD_RESPONSE"
+	errorCodeJWLoginPage        = "JWC_LOGIN_PAGE_UNAVAILABLE"
 	errorCodeJWUpstream         = "JWC_UPSTREAM_ERROR"
 	errorCodeDataStore          = "DATA_STORE_ERROR"
 )
@@ -49,6 +50,10 @@ func classifyJWCError(err error, fallback string) errorSpec {
 		return errorSpec{Status: http.StatusUnauthorized, Code: errorCodeJWCSessionExpired, Message: "教务会话已失效，请重新登录"}
 	case errors.Is(err, jwc.ErrCaptchaRequired):
 		return errorSpec{Status: http.StatusUnauthorized, Code: errorCodeJWCCaptchaRequired, Message: "智慧理工要求验证码，请改用二维码登录"}
+	case errors.Is(err, jwc.ErrInvalidCredentials):
+		return errorSpec{Status: http.StatusUnauthorized, Code: "JWC_LOGIN_FAILED", Message: "智慧理工账号或密码错误", Retryable: false}
+	case errors.Is(err, jwc.ErrLoginPageUnavailable):
+		return errorSpec{Status: http.StatusBadGateway, Code: errorCodeJWLoginPage, Message: "智慧理工登录页暂不可用，请稍后重试", Retryable: true}
 	case errors.Is(err, errJWCConcurrencyLimit):
 		return errorSpec{Status: http.StatusServiceUnavailable, Code: errorCodeJWCBusy, Message: "教务请求繁忙，请稍后重试", Retryable: true}
 	case errors.Is(err, context.DeadlineExceeded):

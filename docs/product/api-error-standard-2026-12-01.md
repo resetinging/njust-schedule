@@ -39,6 +39,7 @@
 | 500 | `DATA_STORE_ERROR` | 数据库读取或保存失败 |
 | 500 | `INTERNAL_ERROR` | 未分类的服务端错误 |
 | 502 | `JWC_BAD_RESPONSE` | 教务页面或 JSON 结构异常 |
+| 502 | `JWC_LOGIN_PAGE_UNAVAILABLE` | 智慧理工登录页临时异常或缺少预期表单，可稍后重试 |
 | 502 | `JWC_UPSTREAM_ERROR` | 教务上游异常 |
 | 502 | `JWC_UPSTREAM_HTTP` | 教务返回非预期 HTTP 状态 |
 | 502 | `JWC_UPSTREAM_NETWORK` | 无法连接教务 |

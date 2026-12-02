@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -51,11 +52,17 @@ func (s *Server) legacyManualLogin(w http.ResponseWriter, _ *http.Request) {
 	writeError(w, http.StatusBadRequest, "智慧理工直连已无需第二步教务登录，请使用 /api/login-webvpn")
 }
 
-func (s *Server) authenticate(ctx context.Context, input loginRequest) (map[string]any, error) {
+func (s *Server) authenticate(ctx context.Context, input loginRequest) (map[string]any, error, bool) {
 	sid, password, err := loginCredentials(input)
 	if err != nil {
-		return nil, err
+		return nil, err, true
 	}
+	return s.coalesceLogin(ctx, loginFlightKey(sid, password), func(runCtx context.Context) (map[string]any, error) {
+		return s.authenticateOnce(runCtx, sid, password)
+	})
+}
+
+func (s *Server) authenticateOnce(ctx context.Context, sid, password string) (map[string]any, error) {
 	client := jwc.New(nil)
 	client.SetCaptchaSolver(s.captcha)
 	owned := true
@@ -104,6 +111,59 @@ func (s *Server) authenticate(ctx context.Context, input loginRequest) (map[stri
 	}
 	owned = false
 	return payload, nil
+}
+
+func loginFlightKey(sid, password string) string {
+	sum := sha256.Sum256([]byte(password))
+	return sid + ":" + fmt.Sprintf("%x", sum[:])
+}
+
+func (s *Server) coalesceLogin(ctx context.Context, key string, fn func(context.Context) (map[string]any, error)) (map[string]any, error, bool) {
+	s.loginFlightMu.Lock()
+	if s.loginFlights == nil {
+		s.loginFlights = map[string]*loginFlight{}
+	}
+	if flight := s.loginFlights[key]; flight != nil {
+		s.loginFlightMu.Unlock()
+		select {
+		case <-flight.done:
+			return cloneLoginPayload(flight.payload), flight.err, false
+		case <-ctx.Done():
+			return nil, ctx.Err(), false
+		}
+	}
+	flight := &loginFlight{done: make(chan struct{})}
+	s.loginFlights[key] = flight
+	s.loginFlightMu.Unlock()
+
+	timeout := s.cfg.JWCRequestTimeout
+	if timeout <= 0 {
+		timeout = 30 * time.Second
+	}
+	runCtx, cancel := context.WithTimeout(context.Background(), timeout+10*time.Second)
+	defer cancel()
+	payload, err := fn(runCtx)
+	flight.payload = payload
+	flight.err = err
+	close(flight.done)
+
+	s.loginFlightMu.Lock()
+	if s.loginFlights[key] == flight {
+		delete(s.loginFlights, key)
+	}
+	s.loginFlightMu.Unlock()
+	return cloneLoginPayload(payload), err, true
+}
+
+func cloneLoginPayload(payload map[string]any) map[string]any {
+	if payload == nil {
+		return nil
+	}
+	clone := make(map[string]any, len(payload))
+	for key, value := range payload {
+		clone[key] = value
+	}
+	return clone
 }
 
 func (s *Server) issueSession(ctx context.Context, client *jwc.Client, newRemoteSession, credentialSaved bool) (map[string]any, error) {
@@ -175,7 +235,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusTooManyRequests, "登录过于频繁，请稍后再试")
 		return
 	}
-	payload, err := s.authenticate(r.Context(), input)
+	payload, err, owner := s.authenticate(r.Context(), input)
 	if err != nil {
 		if typed, ok := err.(*httpError); ok {
 			s.recordFailedAttempt(key, sidKey)
@@ -184,12 +244,20 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		}
 		if errors.Is(err, jwc.ErrCaptchaRequired) {
 			// 需要验证码不代表账号或密码错误，不消耗失败额度。
-			s.logger.Warn("智慧理工验证码登录回退", "sid_prefix", maskedSID(sid), "error", err)
+			if owner {
+				s.logger.Warn("智慧理工验证码登录回退", "sid_prefix", maskedSID(sid), "error", err)
+			}
 			writeErrorCode(w, http.StatusUnauthorized, errorCodeJWCCaptchaRequired, jwc.ErrCaptchaRequired.Error(), false)
 			return
 		}
-		s.recordFailedAttempt(key, sidKey)
-		s.logger.Info("智慧理工登录失败", "sid_prefix", maskedSID(sid), "error", err)
+		if !isCredentialLoginError(err) {
+			s.writeLoginJWCError(w, r, err, owner)
+			return
+		}
+		if owner {
+			s.recordFailedAttempt(key, sidKey)
+			s.logger.Info("智慧理工登录失败", "sid_prefix", maskedSID(sid), "error", err)
+		}
 		writeErrorCode(w, http.StatusUnauthorized, "JWC_LOGIN_FAILED", "智慧理工登录失败", false)
 		return
 	}
@@ -227,20 +295,41 @@ func (s *Server) loginCompat(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusTooManyRequests, "登录过于频繁，请稍后再试")
 		return
 	}
-	payload, err := s.authenticate(r.Context(), input)
+	payload, err, owner := s.authenticate(r.Context(), input)
 	if err != nil {
 		if errors.Is(err, jwc.ErrCaptchaRequired) {
-			s.logger.Warn("智慧理工兼容登录验证码回退", "sid_prefix", maskedSID(sid), "error", err)
+			if owner {
+				s.logger.Warn("智慧理工兼容登录验证码回退", "sid_prefix", maskedSID(sid), "error", err)
+			}
 			writeErrorCode(w, http.StatusBadRequest, errorCodeJWCCaptchaRequired, jwc.ErrCaptchaRequired.Error(), false)
 			return
 		}
-		s.recordFailedAttempt(key, sidKey)
+		if !isCredentialLoginError(err) {
+			s.writeLoginJWCError(w, r, err, owner)
+			return
+		}
+		if owner {
+			s.recordFailedAttempt(key, sidKey)
+		}
 		writeErrorCode(w, http.StatusBadRequest, "JWC_LOGIN_FAILED", "智慧理工登录失败", false)
 		return
 	}
 	s.clearAttempts(key, sidKey)
 	payload["already_logged_in"] = true
 	writeJSON(w, http.StatusOK, payload)
+}
+
+func isCredentialLoginError(err error) bool {
+	return errors.Is(err, jwc.ErrInvalidCredentials)
+}
+
+func (s *Server) writeLoginJWCError(w http.ResponseWriter, r *http.Request, err error, owner bool) {
+	if owner {
+		s.writeJWCError(w, r, err, "智慧理工登录失败")
+		return
+	}
+	spec := classifyJWCError(err, "智慧理工登录失败")
+	writeErrorCode(w, spec.Status, spec.Code, spec.Message, spec.Retryable)
 }
 
 func (s *Server) qrStart(w http.ResponseWriter, r *http.Request) {

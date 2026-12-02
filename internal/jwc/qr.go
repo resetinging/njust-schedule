@@ -9,24 +9,23 @@ import (
 )
 
 func (c *Client) StartQR(ctx context.Context) ([]byte, error) {
-	resp, err := c.request(ctx, http.MethodGet, SSOLoginURL, nil)
+	resp, raw, doc, err := c.readSSOLoginPage(ctx)
 	if err != nil {
 		return nil, err
 	}
-	raw, err := readResponse(resp)
-	if err != nil {
-		return nil, err
+	form := findQRLoginForm(doc)
+	if form == nil || form.Length() == 0 {
+		if err = waitSSOLoginRetry(ctx); err != nil {
+			return nil, err
+		}
+		resp, raw, doc, err = c.readSSOLoginPage(ctx)
+		if err != nil {
+			return nil, err
+		}
+		form = findQRLoginForm(doc)
 	}
-	doc, err := parseDocument(raw)
-	if err != nil {
-		return nil, err
-	}
-	form := doc.Find("form#qrLoginForm").First()
-	if form.Length() == 0 {
-		form = doc.Find("form#pwdFromId").First()
-	}
-	if form.Length() == 0 {
-		return nil, fmt.Errorf("未找到智慧理工二维码登录表单")
+	if form == nil || form.Length() == 0 {
+		return nil, ssoLoginPageError("未找到智慧理工二维码登录表单", resp, doc, raw)
 	}
 	qrForm := parseForm(form)
 	if err := validatePostForm(qrForm); err != nil {

@@ -48,6 +48,8 @@ func TestClassifyJWCError(t *testing.T) {
 	}{
 		{"session", jwc.ErrSessionExpired, http.StatusUnauthorized, errorCodeJWCSessionExpired, false},
 		{"captcha", jwc.ErrCaptchaRequired, http.StatusUnauthorized, errorCodeJWCCaptchaRequired, false},
+		{"credentials", jwc.ErrInvalidCredentials, http.StatusUnauthorized, "JWC_LOGIN_FAILED", false},
+		{"login page", jwc.ErrLoginPageUnavailable, http.StatusBadGateway, errorCodeJWLoginPage, true},
 		{"busy", errJWCConcurrencyLimit, http.StatusServiceUnavailable, errorCodeJWCBusy, true},
 		{"timeout", context.DeadlineExceeded, http.StatusGatewayTimeout, errorCodeJWTimeout, true},
 		{"cancel", context.Canceled, statusClientClosedRequest, errorCodeJWCCancelled, false},
