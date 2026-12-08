@@ -30,6 +30,13 @@
 | [current.md](architecture/current.md) | 现行 | 当前系统边界、登录、数据、接口、迁移和可靠性 |
 | [refactor-2026-09.md](architecture/refactor-2026-09.md) | 已完成归档 | 2026-09 架构拆分记录 |
 
+## API
+
+| 文档 | 状态 | 用途 |
+|---|---|---|
+| [api/README.md](api/README.md) | 现行 | 前后端接口鉴权、参数、错误和文档维护规则 |
+| [frontend-backend-contract.md](api/frontend-backend-contract.md) | 现行 | 128 条后端路由、19 个前端 API 模块和调用映射 |
+
 ## 操作与发布
 
 | 文档 | 状态 | 用途 |
