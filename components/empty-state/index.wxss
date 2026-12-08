@@ -2,8 +2,7 @@
    卡片式空状态
    --------------------------------------------------------------------------
    · 轻量对齐：居中、正文字号 28rpx / 次级 24rpx、8rpx 倍数间距、16rpx 圆角
-   · 白卡 + 细边线，无厚投影；图标与说明交给 TDesign t-empty
-   · 图标颜色继承基座 --td-empty-icon-color（中性淡色），不再单独强调
+   · 白卡 + 细边线，无厚投影；图标使用项目自有 PNG 图标组件
    ========================================================================== */
 
 :host {
@@ -27,15 +26,24 @@
   border-radius: var(--radius-island);
   background: var(--bg-card);
   box-sizing: border-box;
-  --td-empty-description-margin-top: var(--space-md);
-  --td-empty-action-margin-top: var(--space-lg);
   box-shadow: var(--shadow-island);
+}
+
+.es-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 50%;
+  background: var(--bg-sunken);
 }
 
 .es-copy {
   display: flex;
   flex-direction: column;
   align-items: center;
+  margin-top: var(--space-md);
 }
 
 .es-title {
@@ -52,4 +60,8 @@
   font-size: var(--fs-sub);
   line-height: 1.6;
   text-align: center;
+}
+
+.es-action {
+  margin-top: var(--space-lg);
 }

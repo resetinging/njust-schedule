@@ -4,7 +4,8 @@
         wx:for="{{list}}" wx:key="name"
         data-index="{{item.key}}" bindtap="onTap">
     <view class="tab-emoji-wrap">
-      <image class="tab-ico" src="{{item.key === selected ? item.iconOn : item.icon}}" mode="aspectFit" />
+      <image wx:if="{{item.icon && item.iconOn}}" class="tab-ico"
+             src="{{item.key === selected ? item.iconOn : item.icon}}" mode="aspectFit" />
     </view>
     <text class="tab-text">{{item.name}}</text>
     <view class="tab-active-line" wx:if="{{selected === item.key}}"></view>

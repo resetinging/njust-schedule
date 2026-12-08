@@ -1,0 +1,7 @@
+{
+  "component": true,
+  "usingComponents": {
+    "icon": "/components/icon/index",
+    "t-popup": "/miniprogram_npm/tdesign-miniprogram/popup/popup"
+  }
+}

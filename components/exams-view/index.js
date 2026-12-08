@@ -481,7 +481,9 @@ Component({
         wx.showToast({ title: '请先在"我的"页面登录', icon: 'none' })
         return
       }
-      if (storage.isOffline() && !storage.get('saved_password', '')) {
+      if (storage.isOffline() &&
+          !storage.get('saved_password', '') &&
+          !storage.get('session_recovery_token', '')) {
         wx.showToast({ title: '登录已过期，请先在"我的"页面重新登录', icon: 'none' })
         return
       }

@@ -1,12 +1,13 @@
 <view class="es-wrap">
   <view class="es-card">
-    <t-empty icon="{{iconName}}">
-      <view slot="description" class="es-copy">
-        <view class="es-title">{{title}}</view>
-        <text class="es-desc" wx:if="{{desc}}">{{desc}}</text>
-      </view>
-      <t-button wx:if="{{showAction && actionText}}" slot="action" theme="primary"
-                variant="base" size="medium" bind:tap="onAction">{{actionText}}</t-button>
-    </t-empty>
+    <view class="es-icon"><icon name="{{iconName}}" size="64" color="#9AA4B0" /></view>
+    <view class="es-copy">
+      <view class="es-title">{{title}}</view>
+      <text class="es-desc" wx:if="{{desc}}">{{desc}}</text>
+    </view>
+    <view class="es-action" wx:if="{{showAction && actionText}}">
+      <t-button theme="primary" variant="base" size="medium"
+                bind:tap="onAction">{{actionText}}</t-button>
+    </view>
   </view>
 </view>

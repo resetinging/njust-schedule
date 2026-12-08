@@ -4,9 +4,8 @@
     "ad-slot": "/components/ad-slot/index",
     "empty-state": "/components/empty-state/index",
     "icon": "/components/icon/index",
+    "ui-calendar": "/components/ui-calendar/index",
     "ui-picker": "/components/ui-picker/index",
-    "t-loading": "/miniprogram_npm/tdesign-miniprogram/loading/loading",
-    "t-popup": "/miniprogram_npm/tdesign-miniprogram/popup/popup",
-    "week-grid": "/components/week-grid/week-grid"
+    "t-loading": "/miniprogram_npm/tdesign-miniprogram/loading/loading"
   }
 }

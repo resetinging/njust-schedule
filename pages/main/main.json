@@ -7,6 +7,8 @@
     "credit-view": "/components/credit-view/index",
     "settings-view": "/components/settings-view/index",
     "freeclass-view": "/components/freeclass-view/index",
+    "schedule-query-view": "/components/schedule-query-view/index",
+    "mentor-directory-view": "/components/mentor-directory-view/index",
     "gallery-view": "/components/gallery-view/index",
     "library-view": "/components/library-view/index",
     "audit-course-view": "/components/audit-course-view/index",

@@ -77,6 +77,27 @@
             </view>
             <text class="feature-tile-name">空教室</text>
           </view>
+          <view class="feature-tile tone-violet tap" data-page="classroom-schedule" bindtap="onOpenNavPage">
+            <view class="feature-tile-top">
+              <view class="feature-icon"><icon name="calendar" size="34" color="#6C63B8" /></view>
+              <view class="feature-arrow"><icon name="next" size="22" color="#9AA4B0" /></view>
+            </view>
+            <text class="feature-tile-name">教室课表</text>
+          </view>
+          <view class="feature-tile tone-signal tap" data-page="teacher-schedule" bindtap="onOpenNavPage">
+            <view class="feature-tile-top">
+              <view class="feature-icon"><icon name="user" size="34" color="#A66A0B" /></view>
+              <view class="feature-arrow"><icon name="next" size="22" color="#9AA4B0" /></view>
+            </view>
+            <text class="feature-tile-name">教师课表</text>
+          </view>
+          <view class="feature-tile tone-brand tap" data-page="mentors" bindtap="onOpenNavPage">
+            <view class="feature-tile-top">
+              <view class="feature-icon"><icon name="user" size="34" color="#3157D5" /></view>
+              <view class="feature-arrow"><icon name="next" size="22" color="#9AA4B0" /></view>
+            </view>
+            <text class="feature-tile-name">导师查询</text>
+          </view>
           <view class="feature-tile tone-success tap" data-page="gallery" bindtap="onOpenNavPage">
             <view class="feature-tile-top">
               <view class="feature-icon"><icon name="image" size="34" color="#247B68" /></view>
@@ -149,6 +170,20 @@
                     embedded="{{true}}"
                     bind:close="onToolClose"
                     bind:login="onToolLogin" />
+    <schedule-query-view wx:elif="{{toolPage === 'classroom-schedule'}}"
+                        mode="room"
+                        embedded="{{true}}"
+                        bind:close="onToolClose"
+                        bind:login="onToolLogin" />
+    <schedule-query-view wx:elif="{{toolPage === 'teacher-schedule'}}"
+                        mode="teacher"
+                        embedded="{{true}}"
+                        bind:close="onToolClose"
+                        bind:login="onToolLogin" />
+    <mentor-directory-view wx:elif="{{toolPage === 'mentors'}}"
+                           id="toolMentors"
+                           embedded="{{true}}"
+                           bind:close="onToolClose" />
     <gallery-view wx:elif="{{toolPage === 'gallery'}}"
                   embedded="{{true}}"
                   bind:close="onToolClose" />

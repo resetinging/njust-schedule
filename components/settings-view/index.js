@@ -816,9 +816,10 @@ Component({
 
       const sid = storage.getStudentId() || storage.get('last_login_sid', '')
       const password = storage.get('saved_password', '')
+      const recoveryToken = storage.get('session_recovery_token', '')
       const manualLogout = !!storage.get('manual_logout', false)
       const hasToken = !!storage.get('token', '')
-      if (!sid || !password || manualLogout) {
+      if (!sid || (!password && !recoveryToken) || manualLogout) {
         this.setData({
           testingConnection: false,
           connectionStatus: 'ok',
@@ -856,15 +857,15 @@ Component({
         }
       }
 
-      this.setData({ connectionText: '连接正常，正在建立会话…' })
-      let loginRes
+      this.setData({ connectionText: '连接正常，正在恢复会话…' })
+      let newToken = null
       try {
-        loginRes = await api.loginWebvpn(sid, password)
+        newToken = await api.autoRelogin({ force: true })
       } catch (e) {
-        loginRes = null
+        newToken = null
       }
 
-      if (loginRes && loginRes.success && loginRes.token) {
+      if (newToken) {
         this.setData({
           testingConnection: false,
           connectionStatus: 'ok',
@@ -873,8 +874,8 @@ Component({
         this.refreshState()
         getApp().setLoginState(
           true,
-          loginRes.student_name || sid,
-          loginRes.semester || ''
+          storage.getStudentName() || sid,
+          storage.getSemester() || ''
         )
         this.loadSettings()
         this._loadMyFeedback(false)
@@ -891,7 +892,7 @@ Component({
         connectionText: '连接正常，但自动登录失败，请手动登录'
       })
       wx.showToast({
-        title: (loginRes && loginRes.message) || '自动登录失败，请手动登录',
+        title: '自动登录失败，请手动登录',
         icon: 'none'
       })
     },

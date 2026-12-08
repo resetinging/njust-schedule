@@ -55,11 +55,14 @@ async function check(name, fn) {
 ;(async () => {
   const api = require(path.join(ROOT, 'utils', 'api'))
 
-  await check('导出 73 个接口(含复习资料、课表自定义、教室课表与使用统计)', () => {
-    assert.strictEqual(Object.keys(api).length, 73, Object.keys(api).join(','))
+  await check('导出 76 个接口(含导师目录、共享课表、复习资料、课表自定义与使用统计)', () => {
+    assert.strictEqual(Object.keys(api).length, 76, Object.keys(api).join(','))
     assert.strictEqual(typeof api.testConnection, 'function')
     assert.strictEqual(typeof api.searchAuditCourses, 'function')
     assert.strictEqual(typeof api.listAuditOptions, 'function')
+    assert.strictEqual(typeof api.getScheduleLookup, 'function')
+    assert.strictEqual(typeof api.getMentorMeta, 'function')
+    assert.strictEqual(typeof api.searchMentors, 'function')
     assert.strictEqual(typeof api.listAuditFavorites, 'function')
     assert.strictEqual(typeof api.saveAuditFavorite, 'function')
     assert.strictEqual(typeof api.deleteAuditFavorite, 'function')

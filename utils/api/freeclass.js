@@ -11,6 +11,7 @@ function getFreeClassrooms(opts) {
   if (o.jc1) params.jc1 = o.jc1
   if (o.jc2) params.jc2 = o.jc2
   if (o.week) params.week = o.week
+  if (o.date) params.date = o.date
   if (o.semester) params.semester = o.semester
   return request('GET', '/api/free-classrooms', params)
 }

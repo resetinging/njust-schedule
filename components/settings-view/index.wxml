@@ -210,7 +210,7 @@
         <text class="qr-entry-link tap" bindtap="onStartQr">扫码登录</text>
       </view>
       <view wx:else class="qr-panel">
-        <image class="qr-img tap" src="{{qrSrc}}" mode="widthFix"
+        <image wx:if="{{qrMode && qrSrc}}" class="qr-img tap" src="{{qrSrc}}" mode="widthFix"
                show-menu-by-longpress="{{true}}" binderror="onQrImgError"
                bindtap="onQrPreview" />
         <view class="qr-panel-hint">{{qrHint}}</view>

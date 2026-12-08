@@ -27,6 +27,8 @@ global.getApp = () => ({ globalData: {}, waitForSessionReady: () => Promise.reso
 global.getCurrentPages = () => []
 
 const storage = require(path.join(ROOT, 'utils', 'storage'))
+const config = require(path.join(ROOT, 'utils', 'config'))
+config.USE_LOCAL = false
 const api = require(path.join(ROOT, 'utils', 'api'))
 
 const SEMESTER = '2026-2027-1'

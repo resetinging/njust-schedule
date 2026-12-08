@@ -58,24 +58,12 @@ function deferred() {
   // ---------------- 装载 api 桩件 + 组件 ----------------
   const api = require(path.join(ROOT, 'utils', 'api'))
   const calls = []
-  const roomCalls = []
   let nextDeferred = null
   api.getFreeClassrooms = (params) => {
     calls.push(params)
     const d = nextDeferred
     nextDeferred = null
     return d ? d.promise : Promise.resolve(null)
-  }
-  api.getClassroomSchedule = (params) => {
-    roomCalls.push(params)
-    return Promise.resolve({
-      success: true,
-      pending: false,
-      entries: [{
-        room: params.room, name: '高等数学', teacher: '张三', weeks: '1-16周',
-        classes: ['9241019601'], day: 1, start: 1, end: 2
-      }]
-    })
   }
   require(path.join(ROOT, 'components', 'freeclass-view', 'index.js'))
 
@@ -114,6 +102,8 @@ function deferred() {
     const expect = bigSectionIndex()
     assert.strictEqual(inst2.data.startIndex, expect)
     assert.strictEqual(inst2.data.endIndex, expect)
+    assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(inst2.data.selectedDate), inst2.data.selectedDate)
+    assert.ok(inst2.data.dateLabel.indexOf('月') >= 0, inst2.data.dateLabel)
     assert.ok(inst2._searched, '应触发默认查询')
   })
   check('服务端快照未命中时显示准备中，不把空数组当成查询结果', () => {
@@ -122,15 +112,20 @@ function deferred() {
       '空教室查询缺少 pending 分支'
     )
   })
-  check('周次列表覆盖教务借用页 1-30 周', () => {
-    assert.strictEqual(inst.data.weekList.length, 31, JSON.stringify(inst.data.weekList.length))
-    assert.ok(inst.data.weekList.indexOf('第30周') >= 0)
+  check('空教室使用日历日期，不再使用星期和周次选择', () => {
+    assert.strictEqual(typeof componentCfg.methods.onOpenDatePicker, 'function')
+    assert.strictEqual(typeof componentCfg.methods.onCalendarConfirm, 'function')
+    assert.strictEqual(typeof componentCfg.methods.onWeekdayChange, 'undefined')
+    assert.strictEqual(typeof componentCfg.methods.onWeekChange, 'undefined')
+    const wxml = require('fs').readFileSync(
+      path.join(ROOT, 'components', 'freeclass-view', 'index.wxml'), 'utf8')
+    assert.ok(wxml.includes('<ui-calendar'))
   })
   console.log('1) 请求竞态: 慢响应不得覆盖新结果')
   const dA = deferred()
   nextDeferred = dA
   const pA = inst.search()                       // A: 默认(今天/本周/第6-7节)
-  inst.setData({ weekdayIndex: 3, weekIndex: 5, startIndex: 0, endIndex: 0 })
+  inst.setData({ selectedDate: '2026-12-09', dateLabel: '12月9日 星期三', startIndex: 0, endIndex: 0 })
   const dB = deferred()
   nextDeferred = dB
   const pB = inst.search()                       // B: 星期三/第5周/第1-3节
@@ -143,11 +138,12 @@ function deferred() {
     weekday_name: '星期六', time_text: '第1-3节', count: 99,
     rooms: ['Ⅳ教学楼-A101'], buildings: [], semester: '2026-2027-1', updated_at: 222 })
   await pA
-  check('过期响应被丢弃(仍是星期三的结果)', () => {
+  check('过期响应被丢弃(仍是后发日期的结果)', () => {
     assert.strictEqual(inst.data.result.count, 2)
-    assert.ok(inst.data.result.summary.indexOf('星期三') >= 0, inst.data.result.summary)
+    assert.ok(inst.data.result.summary.indexOf('12月9日') >= 0, inst.data.result.summary)
   })
-  check('请求参数含学期(供后端/缓存键使用)', () => {
+  check('请求参数含日期和学期(供后端/缓存键使用)', () => {
+    assert.strictEqual(calls[calls.length - 1].date, '2026-12-09')
     assert.strictEqual(calls[calls.length - 1].semester, '2026-2027-1')
   })
 
@@ -162,14 +158,16 @@ function deferred() {
     assert.ok(keys.length > 0 && keys.every(k => k.indexOf('2026-2027-1') >= 0), JSON.stringify(keys))
   })
   check('被丢弃的 A 请求没有写缓存', () => {
-    assert.strictEqual(keys.indexOf('孝陵卫|0|0|6|7|2026-2027-1'), -1, JSON.stringify(keys))
+    assert.ok(!keys.find(k => k.indexOf('|6|7|2026-2027-1') >= 0 && k.indexOf('2026-12-09') < 0),
+      JSON.stringify(keys))
   })
   check('B 的结果已缓存(请求键 == 解析键)', () => {
+    assert.ok(keys.indexOf('孝陵卫|2026-12-09|0|0|1|3|2026-2027-1') >= 0, JSON.stringify(keys))
     assert.ok(keys.indexOf('孝陵卫|3|5|1|3|2026-2027-1') >= 0, JSON.stringify(keys))
   })
 
-  console.log('\n2b) 今天/本周: 请求键(0/0)与后端解析键(6/3)各存一份')
-  inst.setData({ weekdayIndex: 0, weekIndex: 0, startIndex: 0, endIndex: 0 })
+  console.log('\n2b) 日期请求键与后端解析键各存一份')
+  inst.setData({ selectedDate: '2026-12-12', dateLabel: '12月12日 星期六', startIndex: 0, endIndex: 0 })
   const dC = deferred()
   nextDeferred = dC
   const pC = inst.search()
@@ -183,8 +181,8 @@ function deferred() {
   })
   const box2 = JSON.parse(store.get('freeclass_cache_v2') || '{}')
   const keys2 = Object.keys(box2.items || {})
-  check('请求键(今天/本周)已缓存', () => {
-    assert.ok(keys2.indexOf('孝陵卫|0|0|1|3|2026-2027-1') >= 0, JSON.stringify(keys2))
+  check('请求键(日期)已缓存', () => {
+    assert.ok(keys2.indexOf('孝陵卫|2026-12-12|0|0|1|3|2026-2027-1') >= 0, JSON.stringify(keys2))
   })
   check('解析键(星期六/第3周)也已缓存', () => {
     assert.ok(keys2.indexOf('孝陵卫|6|3|1|3|2026-2027-1') >= 0, JSON.stringify(keys2))
@@ -212,7 +210,7 @@ function deferred() {
   })
 
   console.log('\n2d) 只展示四大教学楼(其余楼过滤, 数量按展示结果重算)')
-  inst.setData({ weekdayIndex: 4, weekIndex: 2, startIndex: 1, endIndex: 1 })
+  inst.setData({ selectedDate: '2026-12-10', dateLabel: '12月10日 星期四', startIndex: 1, endIndex: 1 })
   const dD = deferred()
   nextDeferred = dD
   const pD = inst.search()
@@ -232,7 +230,7 @@ function deferred() {
   })
 
   console.log('\n2e) 江阴校区展示全部有效教学楼')
-  inst.setData({ campusIndex: 1, weekdayIndex: 2, weekIndex: 8, startIndex: 0, endIndex: 0 })
+  inst.setData({ campusIndex: 1, selectedDate: '2026-12-08', dateLabel: '12月8日 星期二', startIndex: 0, endIndex: 0 })
   const dE = deferred()
   nextDeferred = dE
   const pE = inst.search()
@@ -293,7 +291,7 @@ function deferred() {
   })
 
   console.log('\n3) 等价查询命中缓存(不再重复请求)')
-  inst.setData({ campusIndex: 0, weekdayIndex: 3, weekIndex: 5, startIndex: 0, endIndex: 0 })
+  inst.setData({ campusIndex: 0, selectedDate: '2026-12-09', dateLabel: '12月9日 星期三', startIndex: 0, endIndex: 0 })
   let before = calls.length
   await inst.search()                            // 同样 星期三/第5周/第1-3节
   check('命中解析后条件的缓存, 未产生新请求', () => {
@@ -303,10 +301,10 @@ function deferred() {
     assert.strictEqual(inst.data.result.count, 2)
     assert.ok(inst.data.result.summary.indexOf('星期三') >= 0, inst.data.result.summary)
   })
-  inst.setData({ weekdayIndex: 6, weekIndex: 3, startIndex: 0, endIndex: 0 })
+  inst.setData({ selectedDate: '2026-12-12', dateLabel: '12月12日 星期六', startIndex: 0, endIndex: 0 })
   before = calls.length
   await inst.search()                            // 显式星期六/第3周 → 命中 2b 的解析键
-  check('"今天"与"显式同一星期"共用同一份缓存', () => {
+  check('同一日期共用解析后的缓存', () => {
     assert.strictEqual(calls.length, before, '多发了 ' + (calls.length - before) + ' 次请求')
     assert.strictEqual(inst.data.result.count, 1)
   })
@@ -376,23 +374,13 @@ function deferred() {
     assert.strictEqual(g6[g6.length - 1].prefix, '体育中心健美操房', JSON.stringify(g6.map(x => x.label)))
   })
 
-  const roomInst = makeInstance()
-  roomInst.setData({
-    result: { campus: '孝陵卫', week: 3 },
-    roomPanelRoom: 'Ⅰ教学楼-A101',
-    roomPanelBuilding: 'Ⅰ教学楼',
-    roomPanelWeek: 3,
-    roomPanelWeekIndex: 2
-  })
-  await roomInst.loadRoomSchedule()
-  check('点击空教室可读取整周教室课表', () => {
-    assert.strictEqual(roomCalls.length, 1)
-    assert.strictEqual(roomCalls[0].building, 'Ⅰ教学楼')
-    assert.strictEqual(roomCalls[0].room, 'Ⅰ教学楼-A101')
-    assert.strictEqual(roomCalls[0].jc1, 1)
-    assert.strictEqual(roomCalls[0].jc2, 13)
-    assert.strictEqual(roomInst.data.roomPanelCourses.length, 1)
-    assert.strictEqual(roomInst.data.roomPanelCourses[0].name, '高等数学')
+  check('空教室结果只展示教室，不再点击打开排课', () => {
+    assert.strictEqual(typeof componentCfg.methods.onRoomTap, 'undefined')
+    assert.strictEqual(componentCfg.data.roomPanelVisible, undefined)
+    const wxml = require('fs').readFileSync(
+      path.join(ROOT, 'components', 'freeclass-view', 'index.wxml'), 'utf8')
+    assert.ok(!wxml.includes('bindtap="onRoomTap"'))
+    assert.ok(!wxml.includes('<t-popup'))
   })
 
   console.log('\n' + '='.repeat(52))

@@ -31,7 +31,11 @@ function ssoQrStatus(qrId) {
         storage.setStudentName(res.student_name || '')
         storage.setSemester(res.semester || '')
         storage.set(TOKEN_KEY, res.token)
+        if (res.session_recovery_token) {
+          storage.set('session_recovery_token', res.session_recovery_token)
+        }
         storage.setRole('student')
+        if (res.account_type) storage.set('account_type', res.account_type)
         storage.setOffline(false)
         storage.remove('manual_logout')
         if (res.credential_delete_token) {
@@ -60,6 +64,7 @@ function cancelSsoQr(qrId) {
 function logout() {
   const savedPassword = storage.get('saved_password', '')
   const lastSid = storage.getStudentId() || storage.get('last_login_sid', '')
+  const recoveryToken = storage.get('session_recovery_token', '')
   const finish = () => {
     storage.clearAll()
     storage.remove('analytics_queue')
@@ -69,7 +74,10 @@ function logout() {
     if (lastSid) storage.set('last_login_sid', lastSid)
     storage.set('manual_logout', true)
   }
-  return request('POST', '/api/logout').then(finish).catch(finish)
+  return request('POST', '/api/logout', {
+    student_id: lastSid,
+    recovery_token: recoveryToken
+  }).then(finish).catch(finish)
 }
 
 // ============================================================
@@ -94,6 +102,9 @@ function loginWebvpn(studentId, password) {
       storage.setStudentName(res.student_name || '')
       storage.setSemester(res.semester || '')
       storage.set(TOKEN_KEY, res.token || '')
+      if (res.session_recovery_token) {
+        storage.set('session_recovery_token', res.session_recovery_token)
+      }
       storage.setRole(res.role || 'student')
       if (res.capabilities) storage.set('partner_capabilities', JSON.stringify(res.capabilities))
       if (res.credential_delete_token) {

@@ -36,7 +36,7 @@
     <view class="tool-card tap" wx:for="{{images}}" wx:key="name"
           data-index="{{index}}" bindtap="onImageTap">
       <view class="tool-title">{{item.title}}</view>
-      <image class="tool-img" src="{{item.src}}" mode="widthFix" lazy-load />
+      <image wx:if="{{item.src}}" class="tool-img" src="{{item.src}}" mode="widthFix" lazy-load />
     </view>
   </view>
   <view id="slot-gallery-bottom">

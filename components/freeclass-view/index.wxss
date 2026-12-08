@@ -119,6 +119,28 @@
   border-bottom: none;
 }
 
+.quick-date-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-xs) 0 var(--space-sm);
+  border-bottom: var(--bw-card) solid var(--line-soft);
+}
+
+.quick-date-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 112rpx;
+  height: 56rpx;
+  padding: 0 var(--space-md);
+  border-radius: var(--radius-pill);
+  background: var(--bg-page);
+  color: var(--primary);
+  font-size: var(--fs-cap);
+  font-weight: 600;
+}
+
 .filter-icon {
   display: flex;
   align-items: center;
@@ -339,80 +361,6 @@
   line-height: 1;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.room-schedule-sheet {
-  max-height: calc(88vh - env(safe-area-inset-bottom));
-  display: flex;
-  flex-direction: column;
-  background: var(--bg-page);
-  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
-  overflow: hidden;
-}
-
-.room-schedule-head {
-  min-height: 112rpx;
-  display: flex;
-  align-items: center;
-  gap: var(--space-md);
-  padding: var(--space-md) var(--space-lg);
-  background: var(--bg-card);
-  border-bottom: 1rpx solid var(--line);
-}
-
-.room-schedule-title-wrap {
-  flex: 1;
-  min-width: 0;
-}
-
-.room-schedule-title {
-  display: block;
-  overflow: hidden;
-  color: var(--text-primary);
-  font-size: var(--fs-section);
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.room-schedule-sub {
-  display: block;
-  margin-top: var(--space-xxs);
-  color: var(--text-muted);
-  font-size: var(--fs-cap);
-}
-
-.room-week-chip {
-  min-height: 64rpx;
-  display: flex;
-  align-items: center;
-  padding: 0 var(--space-md);
-  color: var(--brand);
-  background: var(--bg-subtle);
-  border-radius: var(--radius-pill);
-  font-size: var(--fs-sub);
-  font-weight: 600;
-}
-
-.room-schedule-close {
-  width: 72rpx;
-  height: 72rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.room-schedule-loading {
-  min-height: 360rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.room-schedule-scroll {
-  flex: 1;
-  min-height: 0;
-  max-height: calc(88vh - 112rpx - env(safe-area-inset-bottom));
 }
 
 .room-chip-end {

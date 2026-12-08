@@ -58,6 +58,16 @@ instance._allGrades = [
     id: 4, course_code: 'E1', course_name: '通用英语',
     score: '80', credit: 2, academic_year: '2025-2026', semester: '1',
     exam_type: '正常考试', course_nature: '学科教育课'
+  },
+  {
+    id: 5, course_code: 'E2', course_name: '专业英语（Ⅰ）',
+    score: '92', credit: 3, academic_year: '2025-2026', semester: '1',
+    exam_type: '正常考试', course_nature: '学科教育课'
+  },
+  {
+    id: 6, course_code: 'E3', course_name: '专用英语-科技',
+    score: '95', credit: 3, academic_year: '2025-2026', semester: '1',
+    exam_type: '正常考试', course_nature: '学科教育课'
   }
 ]
 instance._cetRaw = [{ type: 'CET4', score: '500', exam_date: '2026-06-01' }]
@@ -65,13 +75,15 @@ instance._mode = ''
 instance._checked = {}
 instance._render()
 
-assert.strictEqual(instance.data.stats.count, 3)
-assert.strictEqual(instance.data.stats.credits, '9.0')
-assert.strictEqual(instance.data.stats.gpa, '3.20')
+assert.strictEqual(instance.data.stats.count, 2)
+assert.strictEqual(instance.data.stats.credits, '7.0')
+assert.strictEqual(instance.data.stats.gpa, '3.26')
 const archiveCourses = instance.data.semGroups.flatMap(group => group.courses)
 assert.strictEqual(archiveCourses.filter(course => course.name === '高等数学').length, 1)
 assert.ok(archiveCourses.find(course => course.name === '高等数学').meta.includes('最高成绩'))
-assert.strictEqual(archiveCourses.find(course => course.name === '通用英语').checked, true)
+assert.strictEqual(archiveCourses.find(course => course.name === '通用英语').checked, false)
+assert.strictEqual(archiveCourses.find(course => course.name === '专业英语（Ⅰ）').checked, false)
+assert.strictEqual(archiveCourses.find(course => course.name === '专用英语-科技').checked, false)
 
 instance._mode = 'baoyan'
 instance._checked = {}

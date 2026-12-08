@@ -44,6 +44,19 @@ function isGpaCourse(courseNature) {
   return !NON_GPA_NATURES.includes((courseNature || '').trim())
 }
 
+/** 判断是否为学校规定不计入绩点的英语课程 */
+function isEnglishCourse(courseName) {
+  const name = String(courseName || '').replace(/\s+/g, '').trim()
+  return name.indexOf('通用英语') === 0 ||
+    name.indexOf('专业英语') === 0 ||
+    name.indexOf('专用英语') === 0
+}
+
+/** 课程记录是否计入 GPA：课程性质有效，且不是通用/专业英语 */
+function isGpaCourseRecord(course) {
+  return !!course && isGpaCourse(course.course_nature) && !isEnglishCourse(course.course_name)
+}
+
 /** 百分制/等级制成绩 → 绩点（NJUST 4.0 量表）；非正式成绩返回 -1 */
 function scoreToGp(score) {
   const s = String(score == null ? '' : score).trim()
@@ -107,6 +120,7 @@ function calcGpa(grades, gpaOnly) {
   let totalCredits = 0
   for (const g of grades || []) {
     if (gpaOnly && !isGpaCourse(g.course_nature)) continue
+    if (isEnglishCourse(g.course_name)) continue
     const credit = parseFloat(g.credit) || 0
     const wc = credit > 0 ? credit : 1   // 无学分课程按 1 计分子(与参考 App 一致)
     let gp = parseFloat(g.grade_point) || 0
@@ -132,7 +146,7 @@ function calcScholarshipGpa(grades, cetScores) {
     return score >= 425 && cetToPercentage(score, s && s.type) > 0
   })
   const list = selection.collapseScoreEntriesByCourse(grades || [], 'first').filter(g => {
-    if (!isGpaCourse(g.course_nature)) return false
+    if (!isGpaCourseRecord(g)) return false
     if (hasCet && isEnglishCourse(g.course_name)) return false
     return (parseFloat(g.credit) || 0) > 0
   })
@@ -152,12 +166,6 @@ function cetToPercentage(cetScore, cetType) {
   if (score <= 0) return 0
   const pct = score / 710 * 100
   return _round(Math.min(100, Math.max(0, pct)), 2)
-}
-
-/** 判断是否为英语课（保研模式中被 CET 替换） */
-function isEnglishCourse(courseName) {
-  const name = (courseName || '').trim()
-  return name === '通用英语' || name.indexOf('专用英语-') === 0
 }
 
 /**
@@ -198,6 +206,7 @@ function calcGpaBaoyan(grades, cetScores, gpaOnly) {
 
 module.exports = {
   isGpaCourse,
+  isGpaCourseRecord,
   scoreToGp,
   scoreToPct,
   calcAvg,

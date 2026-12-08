@@ -16,8 +16,6 @@ const analytics = require('../../utils/analytics')
 // ============================================================
 // 工具
 // ============================================================
-const NON_GPA_NATURES = ['通识教育选修课']
-
 function _num(v) { const n = parseFloat(v); return isNaN(n) ? 0 : n }
 function _fixed(v, d) { const n = parseFloat(v); return isNaN(n) ? '-' : n.toFixed(d === undefined ? 2 : d) }
 function _gpOf(g) {
@@ -26,15 +24,7 @@ function _gpOf(g) {
   return gp
 }
 
-function _isNonGpa(g) { return NON_GPA_NATURES.includes((g.course_nature || '').trim()) }
-
-/** 是否有有效四六级折算(≥425 分; 存在则英语课默认不勾选, 由 CET 折算替代 — 参考 App 口径) */
-function _hasCet(gpaUtil, cetRaw) {
-  return (cetRaw || []).some(s => {
-    const score = parseFloat(s.score) || 0
-    return score >= 425 && gpaUtil.cetToPercentage(s.score, s.type) > 0
-  })
-}
+function _isNonGpa(g) { return !gpaUtil.isGpaCourseRecord(g) }
 
 Component({
   options: {
@@ -255,19 +245,17 @@ Component({
       const isBaoyan = this._mode === 'baoyan'
       const strategy = isBaoyan ? 'first' : 'highest'
       const all = selection.collapseScoreEntriesByCourse(this._allGrades || [], strategy)
-      const hasCet = _hasCet(gpaUtil, this._cetRaw)
-      const excludeEnglishForCet = isBaoyan && hasCet
       if (!this._checked) this._checked = {}
       all.forEach(g => {
         if (this._checked[g._key] === undefined) {
-          this._checked[g._key] = !(_isNonGpa(g) || (excludeEnglishForCet && gpaUtil.isEnglishCourse(g.course_name)))
+          this._checked[g._key] = !_isNonGpa(g)
         }
       })
       const checked = this._checkedList(all).filter(g => _num(g.credit) > 0)
 
       // --- 统计 ---
-      // 有效计算列表: 保研模式 = 排除英语课 + CET 折算条目(8学分, 参考 App 口径);
-      // 普通模式 = 勾选课程(英语课计入)
+      // 有效计算列表: 通用/专业英语始终由 calcGpa 排除；
+      // 保研模式再追加 CET 折算条目(8学分, 参考 App 口径)。
       let calcList = checked
       if (isBaoyan) {
         let best = null

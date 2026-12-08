@@ -113,7 +113,7 @@ function request(method, path, data = {}, opts) {
 function _request(method, path, data = {}, opts) {
   const timeout = (opts && opts.timeout) || config.REQUEST_TIMEOUT
   // 登录/验证码/登出接口不触发 401 自动重登(登出 401 时重登会白跑一轮 OCR)
-  const isLoginPath = /\/api\/(login|logout|sso-qr|get-webvpn-captcha|get-captcha)/.test(path)
+  const isLoginPath = /\/api\/(login|resume-session|logout|sso-qr|get-webvpn-captcha|get-captcha)/.test(path)
   let attempt = 0   // 401 自动重登只尝试一次, 避免循环
 
   // 离线模式: 会话失效后保留本地缓存只读展示, 不再打网络(登录类接口除外);
@@ -204,48 +204,85 @@ let _autoReloginPromise = null
 // 自动重登冷却: 智慧理工侧短时间内频繁登录会触发风控冻结, 失败后先冷静一段时间
 const RELOGIN_COOLDOWN_MS = 5 * 60 * 1000
 const RELOGIN_ATTEMPT_WINDOW_MS = 30 * 1000
+const SESSION_RECOVERY_KEY = 'session_recovery_token'
+const RECOVERY_INVALID_CODES = {
+  SESSION_RECOVERY_INVALID: true,
+  SESSION_RECOVERY_UNAVAILABLE: true,
+  JWC_SESSION_EXPIRED: true,
+  JWC_LOGIN_FAILED: true
+}
+
+function persistAuthPayload(res) {
+  if (!res || !res.success || !res.token) return null
+  storage.remove('relogin_fail_ts')
+  storage.setOffline(false)
+  storage.set(TOKEN_KEY, res.token)
+  storage.setRole(res.role || 'student')
+  if (res.capabilities) storage.set('partner_capabilities', JSON.stringify(res.capabilities))
+  if (res.credential_delete_token) {
+    storage.set('credential_delete_token', res.credential_delete_token)
+  }
+  if (res.student_name) storage.setStudentName(res.student_name)
+  if (res.semester) storage.setSemester(res.semester)
+  if (res.account_type) storage.set('account_type', res.account_type)
+  if (res.session_recovery_token) {
+    storage.set(SESSION_RECOVERY_KEY, res.session_recovery_token)
+  }
+  return res.token
+}
+
+function resumeWithToken(sid, token) {
+  return request('POST', '/api/resume-session', {
+    student_id: sid,
+    recovery_token: token
+  }).then((res) => {
+    if (res && res.success && res.token) return persistAuthPayload(res)
+    if (res && RECOVERY_INVALID_CODES[res.code]) {
+      storage.remove(SESSION_RECOVERY_KEY)
+    }
+    return null
+  }).catch(() => null)
+}
+
+function loginWithSavedPassword(sid, password) {
+  if (!password) return Promise.resolve(null)
+  return request('POST', '/api/login-webvpn', {
+    student_id: sid,
+    password,
+    remember: true
+  }).then(persistAuthPayload).catch(() => null)
+}
 
 /**
- * 用记住的学号和密码自动重新登录（智慧理工 SSO, 服务端自动处理验证码）
- * 走后端会话复用的快路径: 会话仍有效时不会向智慧理工提交密码
- * @returns {Promise<string|null>} 新 token 或 null(失败/未记住密码)
+ * 自动恢复服务端会话: 设备恢复令牌优先, 本机保存密码兜底。
+ * @returns {Promise<string|null>} 新 token 或 null(无可用凭证/恢复失败)
  */
 
-function autoRelogin() {
+function autoRelogin(options) {
   const sid = storage.getStudentId()
   const pwd = storage.get('saved_password', '')
-  if (!sid || !pwd) return Promise.resolve(null)
+  const recoveryToken = storage.get(SESSION_RECOVERY_KEY, '')
+  if (!sid || (!pwd && !recoveryToken)) return Promise.resolve(null)
   if (_autoReloginPromise) return _autoReloginPromise
+  const force = !!(options && options.force)
   const lastFail = parseInt(storage.get('relogin_fail_ts', '0'), 10) || 0
-  if (lastFail && Date.now() - lastFail < RELOGIN_COOLDOWN_MS) {
+  if (!force && lastFail && Date.now() - lastFail < RELOGIN_COOLDOWN_MS) {
     return Promise.resolve(null)
   }
   const lastAttempt = parseInt(storage.get('relogin_attempt_ts', '0'), 10) || 0
-  if (lastAttempt && Date.now() - lastAttempt < RELOGIN_ATTEMPT_WINDOW_MS) {
+  if (!force && lastAttempt && Date.now() - lastAttempt < RELOGIN_ATTEMPT_WINDOW_MS) {
     return Promise.resolve(null)
   }
   storage.set('relogin_attempt_ts', String(Date.now()))
-  _autoReloginPromise = request('POST', '/api/login-webvpn', {
-    student_id: sid,
-    password: pwd,
-    remember: true
-  }).then((res) => {
+  const recoveryAttempt = recoveryToken
+    ? resumeWithToken(sid, recoveryToken).then((token) => {
+      if (token || !pwd) return token
+      return loginWithSavedPassword(sid, pwd)
+    })
+    : loginWithSavedPassword(sid, pwd)
+  _autoReloginPromise = recoveryAttempt.then((token) => {
     _autoReloginPromise = null
-    if (res && res.success && res.token) {
-      // 关键: 新 token 必须持久化, 否则后续请求仍携带旧 token → 401 循环
-      storage.remove('relogin_fail_ts')
-      storage.setOffline(false)
-      storage.set(TOKEN_KEY, res.token)
-      storage.setRole(res.role || 'student')
-      if (res.capabilities) storage.set('partner_capabilities', JSON.stringify(res.capabilities))
-      if (res.credential_delete_token) {
-        storage.set('credential_delete_token', res.credential_delete_token)
-      }
-      if (res.semester) storage.setSemester(res.semester)
-      // 账号类型可能变化(本科↔研究生): 重登成功后同步
-      if (res.account_type) storage.set('account_type', res.account_type)
-      return res.token
-    }
+    if (token) return token
     storage.set('relogin_fail_ts', String(Date.now()))
     return null
   }).catch(() => {
@@ -262,8 +299,7 @@ function clearSessionAndToast() {
   if (storage.get(TOKEN_KEY, '')) {
     // 只失效登录凭证, 保留本地缓存数据 → 切离线模式继续展示已保存数据
     storage.remove(TOKEN_KEY)
-    // 保留 saved_password: 之前这里把记忆的密码一起删了, 后端会话失效(如重启/部署)
-    // 后就再也无法自动重登, 只能卡在离线模式(用户表现为"刷新取不到数据")
+    // 保留密码和设备恢复令牌: 服务端会话失效后仍可在后续请求或启动时自动恢复。
     storage.setOffline(true)
     wx.showToast({
       title: '登录已过期，已切换离线模式(显示本地缓存)',

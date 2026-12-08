@@ -11,6 +11,10 @@ function listAuditOptions(params) {
   return request('GET', '/api/audit-options', params || {})
 }
 
+function getScheduleLookup(params) {
+  return request('GET', '/api/schedule-lookup', params || {})
+}
+
 function listAuditFavorites(params) {
   return request('GET', '/api/audit-favorites', params || {})
 }
@@ -26,6 +30,7 @@ function deleteAuditFavorite(id) {
 module.exports = {
   searchAuditCourses,
   listAuditOptions,
+  getScheduleLookup,
   listAuditFavorites,
   saveAuditFavorite,
   deleteAuditFavorite

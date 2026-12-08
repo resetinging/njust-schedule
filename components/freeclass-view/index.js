@@ -13,6 +13,7 @@ const font = require('../../utils/font')
 const analytics = require('../../utils/analytics')
 const { groupRooms, isMainTeaching } = require('../../utils/room-group')
 const { bigSectionIndex } = require('../../utils/period-time')
+const { nowDate, formatDate, parseDateStr } = require('../../utils/date')
 const {
   LEGACY_CACHE_KEY,
   NO_REQUEST_AGE,
@@ -22,7 +23,7 @@ const {
   writeCache
 } = require('../../utils/freeclass-cache')
 
-const WEEKDAY_LIST = ['今天', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日']
+const WEEKDAY_FULL = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
 // 官方大节(key/展示名/起止节号); 起止时段各选一个, 发送节号范围
 const SLOT_LIST = [
   { key: '1-3', label: '第1-3节', j1: 1, j2: 3 },
@@ -35,12 +36,6 @@ const CAMPUS_LIST = ['孝陵卫', '江阴']
 const COLLAPSED_HEIGHT_RPX = 144
 const COLLAPSE_FALLBACK_MIN = 30
 const FLOOR_NAV_MIN_ROOMS = 13
-const WEEK_LIST = (() => {
-  const arr = ['本周']
-  for (let i = 1; i <= 30; i++) arr.push('第' + i + '周')   // 教务借用页周次 1-30
-  return arr
-})()
-
 function fmtTime(ts) {
   const d = new Date(ts || Date.now())
   const p = n => (n < 10 ? '0' : '') + n
@@ -113,30 +108,20 @@ Component({
 
     // 筛选状态(picker 索引)
     campusIndex: 0,
-    weekdayIndex: 0,       // 0 = 今天
-    weekIndex: 0,          // 0 = 本周
+    selectedDate: '',
+    dateLabel: '',
+    calendarVisible: false,
+    calendarMinDate: '',
+    calendarMaxDate: '',
     startIndex: 2,         // 开始时段(onLoad 时按当前时间对应的大节覆盖)
     endIndex: 2,           // 结束时段
 
     campusList: CAMPUS_LIST,
-    weekdayList: WEEKDAY_LIST,
-    weekList: WEEK_LIST,
     slotList: SLOT_LIST,
 
     // 结果: 按教学楼分组
     result: null,          // {summary, count}
     groups: []
-    ,
-    roomPanelVisible: false,
-    roomPanelLoading: false,
-    roomPanelPending: false,
-    roomPanelError: '',
-    roomPanelRoom: '',
-    roomPanelBuilding: '',
-    roomPanelWeek: 1,
-    roomPanelWeekIndex: 0,
-    roomWeekOptions: Array.from({ length: 30 }, (_, i) => '第' + (i + 1) + '周'),
-    roomPanelCourses: []
   },
 
   lifetimes: {
@@ -170,7 +155,9 @@ Component({
     storage.remove(LEGACY_CACHE_KEY)    // 清理旧版数据源缓存
     // 默认时段 = 当前时间对应的大节(08:00 前取第1-3节, 19:00 后取第11-13节)
     const slotIdx = bigSectionIndex()
+    this._setSelectedDate(formatDate(nowDate()))
     this.setData({ startIndex: slotIdx, endIndex: slotIdx })
+    this._loadCalendarBounds()
     // 默认条件首查(有缓存则秒开)
       this.search()
     },
@@ -192,13 +179,56 @@ Component({
     this.search()
   },
 
-  onWeekdayChange(e) {
-    this.setData({ weekdayIndex: Number(e.detail.value) })
+  _setSelectedDate(value) {
+    const date = parseDateStr(value) || nowDate()
+    const text = formatDate(date)
+    this.setData({
+      selectedDate: text,
+      dateLabel: (date.getMonth() + 1) + '月' + date.getDate() + '日 ' + WEEKDAY_FULL[date.getDay()]
+    })
+    return text
+  },
+
+  async _loadCalendarBounds() {
+    try {
+      const status = await api.getStatus()
+      const start = parseDateStr(status && status.first_week_date)
+      if (!start) return
+      const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 30 * 7 - 1)
+      this.setData({
+        calendarMinDate: formatDate(start),
+        calendarMaxDate: formatDate(end)
+      })
+    } catch (e) { /* 不限制日期时仍由后端校验 */ }
+  },
+
+  onOpenDatePicker() {
+    this.setData({ calendarVisible: true })
+  },
+
+  onCalendarCancel() {
+    this.setData({ calendarVisible: false })
+  },
+
+  onCalendarConfirm(e) {
+    const value = String(e.detail && e.detail.value || '')
+    this.setData({ calendarVisible: false })
+    if (!value) return
+    this._setSelectedDate(value)
     this.search()
   },
 
-  onWeekChange(e) {
-    this.setData({ weekIndex: Number(e.detail.value) })
+  onQuickDate(e) {
+    const offset = Number(e.currentTarget.dataset.offset) || 0
+    const today = nowDate()
+    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset)
+    const value = formatDate(date)
+    if ((this.data.calendarMinDate && value < this.data.calendarMinDate) ||
+        (this.data.calendarMaxDate && value > this.data.calendarMaxDate)) {
+      wx.showToast({ title: '日期不在当前学期', icon: 'none' })
+      return
+    }
+    this._setSelectedDate(value)
     this.search()
   },
 
@@ -231,11 +261,12 @@ Component({
       errorMsg: '',
       groups,
       result: {
-        summary: [res.campus, res.weekday_name, '第' + res.week + '周', res.time_text]
+        summary: [res.campus, this.data.dateLabel, res.time_text]
           .join(' · '),
         count,
         campus: res.campus,
-        week: res.week
+        week: res.week,
+        date: this.data.selectedDate
       }
     }, () => this._markOverflow())
   },
@@ -294,96 +325,6 @@ Component({
     this.setData({ groups })
   },
 
-  onRoomTap(e) {
-    const room = String(e.currentTarget.dataset.room || '')
-    const building = String(e.currentTarget.dataset.building || '')
-    if (!room) return
-    const week = Number(this.data.result && this.data.result.week || 1)
-    this.setData({
-      roomPanelVisible: true,
-      roomPanelRoom: room,
-      roomPanelBuilding: building,
-      roomPanelWeek: week,
-      roomPanelWeekIndex: Math.max(0, Math.min(29, week - 1)),
-      roomPanelCourses: [],
-      roomPanelError: '',
-      roomPanelPending: false
-    })
-    this.loadRoomSchedule()
-  },
-
-  onRoomPanelVisibleChange(e) {
-    if (!(e.detail && e.detail.visible)) {
-      this.setData({ roomPanelVisible: false, roomPanelCourses: [], roomPanelError: '' })
-    }
-  },
-
-  onCloseRoomPanel() {
-    this.setData({ roomPanelVisible: false, roomPanelCourses: [], roomPanelError: '' })
-  },
-
-  onRoomWeekChange(e) {
-    const index = Number(e.detail.value)
-    this.setData({ roomPanelWeekIndex: index, roomPanelWeek: index + 1 })
-    this.loadRoomSchedule()
-  },
-
-  onRefreshRoomSchedule() {
-    this.loadRoomSchedule(true)
-  },
-
-  loadRoomSchedule(force) {
-    const d = this.data
-    if (!d.roomPanelRoom) return Promise.resolve()
-    const seq = (this._roomSeq = (this._roomSeq || 0) + 1)
-    this.setData({ roomPanelLoading: !force, roomPanelError: '', roomPanelPending: false })
-    return api.getClassroomSchedule({
-      campus: d.result && d.result.campus || d.campusList[d.campusIndex],
-      semester: storage.getSemester() || '',
-      building: d.roomPanelBuilding,
-      room: d.roomPanelRoom,
-      week: d.roomPanelWeek,
-      jc1: 1,
-      jc2: 13
-    }).then(res => {
-      if (seq !== this._roomSeq) return
-      if (!res || !res.success) {
-        this.setData({
-          roomPanelLoading: false,
-          roomPanelError: (res && res.message) || '教室课表加载失败'
-        })
-        return
-      }
-      if (res.pending) {
-        this.setData({
-          roomPanelLoading: false,
-          roomPanelPending: true,
-          roomPanelCourses: []
-        })
-        return
-      }
-      const courses = (res.entries || []).map(item => ({
-        name: item.name || '课程',
-        teacher: item.teacher || '',
-        classroom: item.room || d.roomPanelRoom,
-        day: Number(item.day || 0),
-        start: Number(item.start || 1),
-        end: Number(item.end || 1),
-        weeks: item.weeks || '1-20',
-        week_type: 0,
-        course_type: (item.classes || []).join('、')
-      }))
-      this.setData({
-        roomPanelLoading: false,
-        roomPanelPending: false,
-        roomPanelCourses: courses
-      })
-    }).catch(() => {
-      if (seq !== this._roomSeq) return
-      this.setData({ roomPanelLoading: false, roomPanelError: '教室课表加载失败' })
-    })
-  },
-
   /** 按当前筛选查询空闲教室(优先本地缓存, 后台静默刷新) */
   search() {
     if (!storage.isLoggedIn()) return Promise.resolve()
@@ -392,12 +333,11 @@ Component({
     const e = d.slotList[d.endIndex]
     const params = {
       campus: d.campusList[d.campusIndex],
+      date: d.selectedDate,
       jc1: s.j1,
       jc2: e.j2,
       semester: storage.getSemester() || ''
     }
-    if (d.weekdayIndex > 0) params.weekday = d.weekdayIndex
-    if (d.weekIndex > 0) params.week = d.weekIndex
     const key = cacheKeyOf(params)
     // 竞态保护: 快速切换筛选时会并发多个请求, 只认最后一次的结果
     const seq = (this._seq = (this._seq || 0) + 1)
@@ -475,7 +415,7 @@ Component({
           return
         }
         writeCache(key, res)
-        // 同时按"后端解析后的实际条件"存一份(今天/本周 → 具体星期/周次), 便于复用
+        // 同时按"后端解析后的实际条件"存一份(日期 → 具体星期/周次), 便于复用
         const rk = resolvedKeyOf(res)
         if (rk && rk !== key) writeCache(rk, res)
         this._applyResult(res)

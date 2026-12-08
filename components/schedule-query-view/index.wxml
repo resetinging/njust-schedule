@@ -1,0 +1,107 @@
+<view class="container {{fontClass}}">
+  <view class="custom-nav {{embedded ? 'is-embedded' : ''}}"
+        style="{{embedded ? 'padding-top:0;' : 'padding-top:' + statusBarHeight + 'px;'}}">
+    <view class="custom-nav-inner"
+          style="{{embedded ? 'height:88rpx;' : 'height:' + navBarHeight + 'px;'}}padding-right:{{navRight}}px;">
+      <view class="custom-back tap" aria-label="返回" bindtap="goBack">
+        <view class="icon-back"><icon name="back" size="28" color="#6B7684" /></view>
+        <text>返回</text>
+      </view>
+      <text class="custom-nav-title">{{title}}</text>
+      <view class="nav-refresh tap {{loading ? 'is-busy' : ''}}" bindtap="onRefresh" aria-label="刷新课表">
+        <icon name="refresh" size="28" color="#3157D5" />
+      </view>
+    </view>
+  </view>
+
+  <scroll-view class="view-scroll" scroll-y enhanced show-scrollbar="{{false}}">
+    <view class="page-content">
+      <block wx:if="{{loggedIn}}">
+        <view class="filter-card">
+          <view class="field-grid is-single">
+            <view class="field-card">
+              <text class="field-caption">{{fieldLabel}}</text>
+              <view class="field-main">
+                <view class="field-icon"><icon name="{{queryIcon}}" size="28" color="#6B7684" /></view>
+                <input class="field-input"
+                       value="{{queryValue}}"
+                       placeholder="{{placeholder}}"
+                       placeholder-class="field-placeholder"
+                       confirm-type="search"
+                       bindinput="onInput"
+                       bindconfirm="onConfirmInput" />
+                <view wx:if="{{queryValue}}" class="field-clear tap" bindtap="onClearInput" aria-label="清空">
+                  <icon name="close" size="22" color="#9AA4B0" />
+                </view>
+              </view>
+            </view>
+          </view>
+
+          <view class="suggestion-panel" wx:if="{{suggestions.length}}">
+            <view class="suggestion-item tap" wx:for="{{suggestions}}" wx:key="*this"
+                  data-value="{{item}}" bindtap="onPickSuggestion">
+              <text class="suggestion-text">{{item}}</text>
+              <icon name="next" size="22" color="#9AA4B0" />
+            </view>
+          </view>
+          <view class="suggestion-note" wx:elif="{{suggestionsLoading}}">正在匹配{{fieldLabel}}…</view>
+
+          <view class="query-action tap {{loading ? 'is-busy' : ''}}" bindtap="onQueryTap">
+            <icon name="search" size="26" color="#FFFFFF" />
+            <text>查询课表</text>
+          </view>
+        </view>
+
+        <view class="result-week-panel" wx:if="{{courses.length}}">
+          <view class="result-week-head">
+            <view class="result-week-copy">
+              <text class="result-week-title">{{weekOptions[weekIndex]}}</text>
+              <text class="result-week-sub">{{selectedDateLabel}}</text>
+            </view>
+            <view class="week-calendar-btn tap" bindtap="onOpenWeekCalendar">
+              <icon name="calendar" size="24" color="#3157D5" />
+              <text>选择日期</text>
+            </view>
+          </view>
+          <view class="week-now-btn tap {{quickWeekOffset === 0 ? 'is-active' : ''}}"
+                data-offset="0" bindtap="onQuickWeek">回到本周</view>
+        </view>
+
+        <view class="result-bar" wx:if="{{searched && courses.length}}">
+          <view class="result-copy">
+            <text class="result-summary">{{resultSummary}}</text>
+            <text class="result-updated">共享数据更新于 {{updatedText}}</text>
+          </view>
+          <text class="stale-tag" wx:if="{{stale}}">目录待更新</text>
+        </view>
+
+        <view class="schedule-card" wx:if="{{courses.length}}">
+          <week-grid courses="{{courses}}"
+                     currentWeek="{{currentWeek}}"
+                     actualWeek="{{actualWeek}}"
+                     firstWeekDate="{{firstWeekDate}}"
+                     todayDay="{{todayDay}}" />
+        </view>
+
+        <view class="loading-box" wx:if="{{loading}}">
+          <t-loading theme="circular" size="44rpx" text="正在读取共享课表…" />
+        </view>
+        <empty-state wx:elif="{{pending}}" icon="refresh" title="共享课表目录尚未同步"
+                     desc="请稍后刷新，服务端每日自动更新课程目录"
+                     action-text="刷新" bind:action="onRefresh" />
+        <empty-state wx:elif="{{errorMsg}}" icon="refresh" title="{{errorMsg}}"
+                     action-text="重新加载" bind:action="onRefresh" />
+        <empty-state wx:elif="{{searched && !courses.length}}" icon="calendar"
+                     title="没有查询到课表" desc="请从候选中选择准确的教室或教师姓名" />
+      </block>
+
+      <view wx:else class="login-wrap">
+        <empty-state icon="lock" title="需要先登录" desc="登录后即可查询共享课表"
+                     action-text="去登录" bind:action="goLogin" />
+      </view>
+    </view>
+  </scroll-view>
+  <ui-calendar visible="{{calendarVisible}}" value="{{selectedDate}}"
+               min-date="{{calendarMinDate}}" max-date="{{calendarMaxDate}}"
+               bind:confirm="onCalendarConfirm" bind:cancel="onCalendarCancel" />
+</view>

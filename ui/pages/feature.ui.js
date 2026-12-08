@@ -65,6 +65,24 @@ module.exports = {
               },
               {
                 type: 'ActionCard',
+                id: 'classroom-schedule-entry',
+                props: { icon: 'calendar', title: '教室课表', tone: 'violet' },
+                events: { tap: { action: 'openTool', data: { page: 'classroom-schedule' } } }
+              },
+              {
+                type: 'ActionCard',
+                id: 'teacher-schedule-entry',
+                props: { icon: 'user', title: '教师课表', tone: 'signal' },
+                events: { tap: { action: 'openTool', data: { page: 'teacher-schedule' } } }
+              },
+              {
+                type: 'ActionCard',
+                id: 'mentor-entry',
+                props: { icon: 'user', title: '导师查询', tone: 'brand' },
+                events: { tap: { action: 'openTool', data: { page: 'mentors' } } }
+              },
+              {
+                type: 'ActionCard',
                 id: 'gallery-entry',
                 props: { icon: 'image', title: '校园图鉴', tone: 'violet' },
                 events: { tap: { action: 'openTool', data: { page: 'gallery' } } }

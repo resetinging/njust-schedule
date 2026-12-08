@@ -8,8 +8,8 @@ const wxss = fs.readFileSync(path.join(ROOT, 'pages', 'main', 'main.wxss'), 'utf
 const mainJs = fs.readFileSync(path.join(ROOT, 'pages', 'main', 'main.js'), 'utf8')
 const scheduleJs = fs.readFileSync(path.join(ROOT, 'components', 'schedule-view', 'index.js'), 'utf8')
 
-// 生产功能页 = main.wxml：9 个统一入口（研究生隐藏教学评价时显示 8 个）
-assert.strictEqual((wxml.match(/class="feature-tile /g) || []).length, 9)
+// 生产功能页 = main.wxml：12 个统一入口（研究生隐藏教学评价时显示 11 个）
+assert.strictEqual((wxml.match(/class="feature-tile /g) || []).length, 12)
 
 // 顶部不再有描述与下一节课摘要
 assert(!wxml.includes('next-class-summary'))
@@ -22,7 +22,7 @@ assert(!wxss.includes('@keyframes tileIn'), 'tile 逐项入场应已移除')
 assert(!wxss.includes('animation-delay'), '功能页不应再有逐项错峰延迟')
 assert(!wxss.includes('.feature-tile::after'), '功能入口的装饰圆应已移除')
 
-// 9 个入口统一两列等宽卡片：末行单卡保持单列宽度，右侧自然留空（不再跨满整行）
+// 入口统一两列等宽卡片：末行单卡保持单列宽度，右侧自然留空（不再跨满整行）
 assert(wxss.includes('grid-template-columns: repeat(2, minmax(0, 1fr))'), '功能卡片应为两列等宽网格')
 assert(!wxss.includes(':last-child:nth-child(odd)'), '不应再有奇数跨满整行规则')
 assert(!/\.feature-tile[^}]*grid-column/.test(wxss), '功能卡片不应跨列')
@@ -38,6 +38,12 @@ assert(
   /class="feature-tile tone-brand tap" data-page="services" bindtap="onOpenNavPage"/.test(wxml),
   '校园服务应使用统一 feature-tile 入口'
 )
+assert(wxml.includes('data-page="classroom-schedule" bindtap="onOpenNavPage"'),
+  '教室课表应使用统一 feature-tile 入口')
+assert(wxml.includes('data-page="teacher-schedule" bindtap="onOpenNavPage"'),
+  '教师课表应使用统一 feature-tile 入口')
+assert(wxml.includes('data-page="mentors" bindtap="onOpenNavPage"'),
+  '导师查询应使用统一 feature-tile 入口')
 assert(!wxml.includes('service-entry'), '不应保留校园服务专用全宽入口')
 assert(!wxss.includes('.service-entry'), '不应保留校园服务专用入口样式')
 

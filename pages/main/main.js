@@ -17,6 +17,9 @@ const analytics = require('../../utils/analytics')
 const MAIN_TITLE = '课表助手'
 const TOOL_TITLES = {
   freeclass: '空教室查询',
+  'classroom-schedule': '教室课表',
+  'teacher-schedule': '教师课表',
+  mentors: '导师查询',
   gallery: '校园工具',
   audit: '蹭课查询',
   library: '图书馆库存',
@@ -27,7 +30,7 @@ const TOOL_TITLES = {
 Page({
   data: {
     current: 1,        // 底栏选中项: 0=功能 1=课表 2=我的
-    toolPage: '',      // 页面内假页: '' | notice | freeclass | gallery | library | services | exams | eval | grades | credit
+    toolPage: '',      // 页面内假页: '' | notice | freeclass | classroom-schedule | teacher-schedule | mentors | gallery | library | services | exams | eval | grades | credit
     toolRendered: false, // 二级固定层是否挂载
     toolVisible: false,
     toolClosing: false,
@@ -313,7 +316,7 @@ Page({
    * 挂载后再查找组件实例激活; 找不到时短暂重试。
    */
   _openToolPage(page, toolId, mode) {
-    const allowed = ['notice', 'freeclass', 'gallery', 'audit', 'library', 'services', 'exams', 'eval', 'grades', 'credit']
+    const allowed = ['notice', 'freeclass', 'classroom-schedule', 'teacher-schedule', 'mentors', 'gallery', 'audit', 'library', 'services', 'exams', 'eval', 'grades', 'credit']
     if (allowed.indexOf(page) < 0 || this.data.toolVisible ||
         this.data.toolClosing || this.data.toolRendered) return
     analytics.pageView(page)
@@ -402,6 +405,7 @@ Page({
       audit: 'toolAudit',
       library: 'toolLibrary',
       services: 'toolServices',
+      mentors: 'toolMentors',
       notice: 'toolNotice'
     }[page] || ''
   },

@@ -111,7 +111,7 @@ App({
     }
   },
 
-  /** 静默校验后端会话: 失效时先尝试自动重登(记住密码), 失败才提示 */
+  /** 静默校验后端会话: 失效时先尝试设备恢复/密码重登, 失败才提示 */
   _checkSession() {
     if (this._sessionCheckPromise) return this._sessionCheckPromise
     const wasOffline = storage.isOffline()

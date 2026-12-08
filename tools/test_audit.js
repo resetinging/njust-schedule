@@ -793,15 +793,15 @@ function makeInstance() {
     assert.ok(wxml.includes('wx:if="{{weeklyTeacher}}"'))
     assert.ok(!wxml.includes('教师未注明'))
   })
-  await check('空状态使用 TDesign 图标并兼容旧图标值', () => {
+  await check('空状态使用项目图标并兼容旧图标值', () => {
     const emptyWxml = fs.readFileSync(
       path.join(ROOT, 'components', 'empty-state', 'index.wxml'), 'utf8')
     const emptyJs = fs.readFileSync(
       path.join(ROOT, 'components', 'empty-state', 'index.js'), 'utf8')
-    assert.ok(emptyWxml.includes('<t-empty icon="{{iconName}}">'))
+    assert.ok(emptyWxml.includes('<icon name="{{iconName}}"'))
     assert.ok(emptyJs.includes("'🔎': 'search'"))
     assert.ok(emptyJs.includes("'📊': 'chart'"))
-    assert.ok(emptyJs.includes("award: 'star'"))
+    assert.ok(emptyJs.includes("award: 'award'"))
     // 空状态回退图标必须解析到真实资源（list 只有 slate 档）
     const ico = loadIconContract()
     ;['#6B7684', '#9AA4B0', '#3157D5'].forEach(color => {

@@ -1,0 +1,10 @@
+{
+  "component": true,
+  "usingComponents": {
+    "empty-state": "/components/empty-state/index",
+    "icon": "/components/icon/index",
+    "ui-calendar": "/components/ui-calendar/index",
+    "week-grid": "/components/week-grid/week-grid",
+    "t-loading": "/miniprogram_npm/tdesign-miniprogram/loading/loading"
+  }
+}

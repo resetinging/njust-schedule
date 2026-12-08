@@ -7,7 +7,10 @@ const STORAGE_KEYS = {
   STUDENT_NAME: 'student_name',
   SEMESTER: 'semester',
   TOKEN: 'token',           // 后端登录 token（多用户会话标识）
+  SESSION_RECOVERY: 'session_recovery_token', // 设备恢复令牌（原始值仅保存在本机）
   CREDENTIAL_DELETE_TOKEN: 'credential_delete_token', // 仅用于删除服务端保存的密码
+  RELOGIN_FAIL_TS: 'relogin_fail_ts',
+  RELOGIN_ATTEMPT_TS: 'relogin_attempt_ts',
   SAVED_PASSWORD: 'saved_password',   // 本机保存的密码(退出登录后仍保留用于回填)
   COURSES: 'cached_courses',
   EXAMS: 'cached_exams',

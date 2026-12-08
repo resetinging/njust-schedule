@@ -11,10 +11,11 @@ const NO_REQUEST_AGE = 5 * 60 * 1000
 
 /**
  * 缓存键: 请求条件(含学期, 跨学期必须区分)
+ * date 用于具体日期查询；weekday/week 继续兼容旧客户端。
  * weekday/week 用 0 表示"今天/本周"(未指定, 由后端推算)
  */
 function cacheKeyOf(params) {
-  return [params.campus, params.weekday || 0, params.week || 0, params.jc1, params.jc2,
+  return [params.campus, params.date || '', params.weekday || 0, params.week || 0, params.jc1, params.jc2,
     params.semester || ''].join('|')
 }
 

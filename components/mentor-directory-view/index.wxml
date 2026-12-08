@@ -1,0 +1,162 @@
+<view class="container {{embedded ? 'is-embedded' : ''}}">
+  <view class="custom-nav" style="{{embedded ? 'padding-top:0;' : 'padding-top:' + statusBarHeight + 'px;'}}">
+    <view class="custom-nav-inner"
+          style="{{embedded ? 'height:88rpx;' : 'height:' + navBarHeight + 'px;'}}padding-right:{{navRight}}px;">
+      <view class="custom-back tap" aria-label="返回" bindtap="onBack">
+        <view class="icon-back"><icon name="back" size="28" color="#6B7684" /></view>
+        <text>返回</text>
+      </view>
+      <text class="custom-nav-title">导师查询</text>
+      <view class="nav-refresh tap {{loading ? 'is-busy' : ''}}" bindtap="onRefresh" aria-label="刷新导师目录">
+        <icon name="refresh" size="28" color="#3157D5" />
+      </view>
+    </view>
+  </view>
+
+  <scroll-view class="view-scroll" scroll-y enhanced show-scrollbar="{{false}}"
+               bindscrolltolower="onScrollToLower" lower-threshold="120">
+    <view class="page-content">
+      <view class="search-card">
+        <view class="search-row">
+          <view class="search-icon"><icon name="search" size="28" color="#6B7684" /></view>
+          <input class="search-input" value="{{keyword}}" maxlength="100"
+                 placeholder="姓名、学院或职称" placeholder-class="search-placeholder"
+                 confirm-type="search" bindinput="onKeywordInput" bindconfirm="onKeywordConfirm" />
+          <view wx:if="{{keyword}}" class="search-clear tap" bindtap="onClearKeyword" aria-label="清空">
+            <icon name="close" size="22" color="#9AA4B0" />
+          </view>
+        </view>
+
+        <view class="mentor-tabs">
+          <view class="mentor-tab tap {{activeTab === index ? 'is-active' : ''}}"
+                wx:for="{{tabs}}" wx:key="key" data-index="{{index}}" bindtap="onTabTap">
+            {{item.label}}
+          </view>
+        </view>
+
+        <view class="filter-grid">
+          <ui-picker range="{{departmentOptions}}" range-key="label" value="{{departmentIndex}}"
+                     title="选择学院" bind:change="onDepartmentChange">
+            <view class="filter-field tap">
+              <view class="filter-label"><icon name="building" size="24" color="#6B7684" /><text>学院</text></view>
+              <view class="filter-value">
+                <text class="filter-value-label">{{departmentOptions[departmentIndex].label}}</text>
+                <icon name="next" size="20" color="#9AA4B0" />
+              </view>
+            </view>
+          </ui-picker>
+          <ui-picker range="{{careerGroupOptions}}" range-key="label" value="{{careerGroupIndex}}"
+                     title="选择职称范围" bind:change="onCareerGroupChange">
+            <view class="filter-field tap">
+              <view class="filter-label"><icon name="award" size="24" color="#6B7684" /><text>职称</text></view>
+              <view class="filter-value">
+                <text class="filter-value-label">{{careerGroupOptions[careerGroupIndex].label}}</text>
+                <icon name="next" size="20" color="#9AA4B0" />
+              </view>
+            </view>
+          </ui-picker>
+        </view>
+
+        <view class="search-action tap {{loading ? 'is-busy' : ''}}" bindtap="onSearch">
+          <icon name="search" size="26" color="#FFFFFF" />
+          <text>查询导师</text>
+        </view>
+      </view>
+
+      <view class="result-head" wx:if="{{searched}}">
+        <view class="result-copy">
+          <text class="result-total">共 {{total}} 位</text>
+          <text class="updated-text">更新于 {{updatedText}}</text>
+          <text class="stale-tag" wx:if="{{stale}}">目录待更新</text>
+        </view>
+        <text class="catalog-text" wx:if="{{metaTotal}}">目录 {{metaTotal}} 人</text>
+      </view>
+
+      <view class="error-tip" wx:if="{{errorMsg}}">
+        <text class="error-text">{{errorMsg}}</text>
+        <text class="retry-link tap" bindtap="onRetry">重试</text>
+      </view>
+
+      <view class="teacher-list" wx:if="{{records.length}}">
+        <view class="teacher-card tap {{expandedKey === item.key ? 'is-expanded' : ''}}"
+              wx:for="{{records}}" wx:key="key" data-key="{{item.key}}" bindtap="onToggleTeacher">
+          <view class="teacher-head">
+            <view class="teacher-name-wrap">
+              <text class="teacher-name">{{item.name}}</text>
+              <text class="mentor-badge" wx:if="{{item.isMentor}}">{{item.mentorType}}</text>
+            </view>
+            <view class="teacher-toggle">
+              <text>{{expandedKey === item.key ? '收起' : '展开'}}</text>
+              <view class="teacher-chevron {{expandedKey === item.key ? 'is-open' : ''}}">
+                <icon name="next" size="22" color="#6B7684" />
+              </view>
+            </view>
+          </view>
+
+          <view class="teacher-department">
+            <icon name="building" size="24" color="#6B7684" />
+            <text>{{item.department}}</text>
+          </view>
+
+          <text class="teacher-role-line">{{item.role}}</text>
+
+          <view class="contact-hints" wx:if="{{expandedKey !== item.key}}">
+            <text class="contact-hint" wx:if="{{item.hasPhone}}">电话</text>
+            <text class="contact-hint" wx:if="{{item.hasEmail}}">邮箱</text>
+            <text class="contact-hint" wx:if="{{item.hasHomepage}}">主页</text>
+            <text class="contact-hint is-empty" wx:if="{{!item.hasAnyContact}}">联系方式未公开</text>
+          </view>
+
+          <view class="contact-list" wx:if="{{expandedKey === item.key && item.hasAnyContact}}">
+            <view class="contact-row" wx:if="{{item.phone}}">
+              <view class="contact-main">
+                <text class="contact-label">电话</text>
+                <text class="contact-value">{{item.phone}}</text>
+              </view>
+              <view class="copy-btn tap {{copiedKey === item.key + ':phone' ? 'is-copied' : ''}}"
+                    data-value="{{item.phone}}" data-type="phone" data-key="{{item.key}}" catchtap="onCopyContact">
+                <icon name="clipboard" size="22" color="#3157D5" />
+                <text>{{copiedKey === item.key + ':phone' ? '已复制' : '复制'}}</text>
+              </view>
+            </view>
+            <view class="contact-row" wx:if="{{item.email}}">
+              <view class="contact-main">
+                <text class="contact-label">邮箱</text>
+                <text class="contact-value">{{item.email}}</text>
+              </view>
+              <view class="copy-btn tap {{copiedKey === item.key + ':email' ? 'is-copied' : ''}}"
+                    data-value="{{item.email}}" data-type="email" data-key="{{item.key}}" catchtap="onCopyContact">
+                <icon name="clipboard" size="22" color="#3157D5" />
+                <text>{{copiedKey === item.key + ':email' ? '已复制' : '复制'}}</text>
+              </view>
+            </view>
+            <view class="contact-row" wx:if="{{item.homepage}}">
+              <view class="contact-main">
+                <text class="contact-label">主页</text>
+                <text class="contact-value homepage-value">{{item.homepage}}</text>
+              </view>
+              <view class="copy-btn tap {{copiedKey === item.key + ':homepage' ? 'is-copied' : ''}}"
+                    data-value="{{item.homepage}}" data-type="homepage" data-key="{{item.key}}" catchtap="onCopyContact">
+                <icon name="clipboard" size="22" color="#3157D5" />
+                <text>{{copiedKey === item.key + ':homepage' ? '已复制' : '复制'}}</text>
+              </view>
+            </view>
+          </view>
+          <text class="contact-empty" wx:if="{{expandedKey === item.key && !item.hasAnyContact}}">联系方式未公开</text>
+        </view>
+
+        <view class="load-more tap {{loading ? 'is-busy' : ''}}" wx:if="{{hasMore}}" bindtap="onLoadMore">
+          {{loading ? '加载中…' : '加载更多'}}
+        </view>
+        <view class="list-end" wx:elif="{{!loading}}">已加载全部 {{total}} 位</view>
+      </view>
+
+      <view class="loading-box" wx:if="{{loading && !records.length}}">
+        <t-loading theme="circular" size="44rpx" text="正在读取导师目录…" />
+      </view>
+      <empty-state wx:elif="{{searched && !loading && !records.length && !errorMsg}}"
+                   icon="user" title="没有找到相关教师"
+                   desc="换一个姓名、学院或职称再试试" />
+    </view>
+  </scroll-view>
+</view>

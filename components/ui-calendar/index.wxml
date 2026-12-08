@@ -1,0 +1,36 @@
+<t-popup visible="{{visible}}" placement="bottom" close-on-overlay-click duration="{{280}}"
+         bind:visible-change="onVisibleChange">
+  <view class="calendar-sheet">
+    <view class="calendar-caption">选择查询日期</view>
+    <view class="calendar-selected">{{selectedLabel}}</view>
+
+    <view class="calendar-month-row">
+      <text class="calendar-month">{{title}}</text>
+      <view class="calendar-nav">
+        <view class="calendar-arrow tap" bindtap="onPrevMonth" aria-label="上个月">
+          <icon name="back" size="26" color="#6B7684" />
+        </view>
+        <view class="calendar-arrow tap" bindtap="onNextMonth" aria-label="下个月">
+          <icon name="next" size="26" color="#6B7684" />
+        </view>
+      </view>
+    </view>
+
+    <view class="calendar-weekdays">
+      <text class="calendar-weekday" wx:for="{{weekdays}}" wx:key="*this">{{item}}</text>
+    </view>
+    <view class="calendar-grid">
+      <view class="calendar-day tap {{item.selected ? 'is-selected' : ''}} {{item.today ? 'is-today' : ''}} {{item.disabled ? 'is-disabled' : ''}}"
+            wx:for="{{cells}}" wx:key="key"
+            data-value="{{item.value}}" data-disabled="{{item.disabled}}"
+            bindtap="onDayTap">
+        <text class="calendar-day-text">{{item.day}}</text>
+      </view>
+    </view>
+
+    <view class="calendar-actions">
+      <view class="calendar-action tap" bindtap="onCancel">取消</view>
+      <view class="calendar-action is-primary tap" bindtap="onConfirm">确定</view>
+    </view>
+  </view>
+</t-popup>
