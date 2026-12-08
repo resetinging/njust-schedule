@@ -11,6 +11,7 @@ let reqPollTimer = null;
 let reqSince = 0;
 let reqCount = 0;
 let auditPollTimer = null;
+let mentorPollTimer = null;
 
 // ============================================================
 // 通用
@@ -502,6 +503,7 @@ document.querySelectorAll('.tab').forEach(tab => {
       tabLoaded.system = true;
       loadFreeclassAccount();
       loadAuditStatus();
+      loadMentorStatus();
     }
   });
 });
@@ -1508,6 +1510,85 @@ async function deleteSession(studentId) {
     alert(e.message || '删除失败');
   }
 }
+
+function stopMentorPoll() {
+  if (mentorPollTimer) {
+    clearInterval(mentorPollTimer);
+    mentorPollTimer = null;
+  }
+}
+
+function startMentorPoll() {
+  if (!mentorPollTimer) mentorPollTimer = setInterval(loadMentorStatus, 3000);
+}
+
+async function loadMentorStatus() {
+  const syncBtn = $('mentorSyncBtn');
+  const forceBtn = $('mentorForceSyncBtn');
+  if (!syncBtn || !forceBtn) return;
+  try {
+    const r = await api('/api/admin/mentors/status');
+    if (!r.success) return;
+    $('mentorCount').textContent = Number(r.total || 0).toLocaleString();
+    $('mentorMentorCount').textContent = Number(r.mentor_count || 0).toLocaleString();
+    $('mentorUpdated').textContent = fmtEpoch(r.updated_at);
+    $('mentorState').textContent = r.running
+      ? '同步中'
+      : (r.empty ? '目录为空' : (r.stale ? '等待同步' : '已就绪'));
+    $('mentorState').className = r.running
+      ? 'audit-running'
+      : (r.empty || r.last_error ? 'audit-error' : 'audit-ready');
+    const parts = [];
+    if (r.last_success === true) {
+      parts.push(`上次同步成功，写入 ${Number(r.last_count || 0).toLocaleString()} 条`);
+      if (r.last_failed_details) parts.push(`${r.last_failed_details} 条详情失败`);
+    } else if (r.last_success === false) {
+      parts.push('上次同步失败: ' + (r.last_error || '未知错误'));
+    } else if (r.empty) {
+      parts.push('尚无导师目录，请先执行同步');
+    }
+    if (r.last_warning) parts.push(r.last_warning);
+    $('mentorMessage').textContent = parts.join('；');
+    $('mentorHint').textContent = r.running ? '后台抓取中，页面会自动更新' : '';
+    syncBtn.disabled = !!r.running;
+    forceBtn.disabled = !!r.running;
+    syncBtn.textContent = r.running ? '正在同步…' : '立即增量同步';
+    forceBtn.textContent = r.running ? '正在同步…' : '强制全量同步';
+    if (r.running) startMentorPoll();
+    else stopMentorPoll();
+  } catch (e) {
+    stopMentorPoll();
+    $('mentorMessage').textContent = '状态读取失败，可稍后重试或刷新页面';
+    syncBtn.disabled = false;
+    forceBtn.disabled = false;
+  }
+}
+
+async function startMentorSync(force) {
+  const syncBtn = $('mentorSyncBtn');
+  const forceBtn = $('mentorForceSyncBtn');
+  if (force && !confirm('强制全量同步会重新抓取约 4000 位教师的详情，可能持续数分钟。确认开始？')) return;
+  syncBtn.disabled = true;
+  forceBtn.disabled = true;
+  const active = force ? forceBtn : syncBtn;
+  active.textContent = '正在启动…';
+  try {
+    const r = await api('/api/admin/mentors/sync', {
+      method: 'POST',
+      body: JSON.stringify({ force: !!force })
+    });
+    $('mentorMessage').textContent = r.message || '同步任务已提交';
+    await loadMentorStatus();
+    if (r.started) startMentorPoll();
+  } catch (e) {
+    $('mentorMessage').textContent = '启动失败，请查看服务端日志';
+    syncBtn.disabled = false;
+    forceBtn.disabled = false;
+  }
+}
+
+$('mentorSyncBtn').addEventListener('click', () => startMentorSync(false));
+$('mentorForceSyncBtn').addEventListener('click', () => startMentorSync(true));
 $('fcSave').addEventListener('click', async () => {
   const sid = $('fcSid').value.trim();
   const password = $('fcPwd').value.trim();

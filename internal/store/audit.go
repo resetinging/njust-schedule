@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"sort"
 	"strconv"
 	"strings"
@@ -251,6 +252,65 @@ func (s *Store) AuditOptions(ctx context.Context, semester string) (map[string]a
 		relations = append(relations, []any{n, tis, ris, r.day, r.start, r.end})
 	}
 	return map[string]any{"names": names, "teachers": teachers, "classrooms": rooms, "relations": relations}, rows.Err()
+}
+
+// AuditScheduleLookup reads room or teacher schedules from the shared
+// all-course catalog. It does not access the academic system.
+func (s *Store) AuditScheduleLookup(ctx context.Context, semester, dimension, value string, limit int) ([]AuditCourse, error) {
+	column := ""
+	switch dimension {
+	case "teacher":
+		column = "teacher"
+	case "classroom":
+		column = "classroom"
+	default:
+		return nil, errors.New("unsupported schedule lookup dimension")
+	}
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return []AuditCourse{}, nil
+	}
+	if limit < 1 {
+		limit = 500
+	}
+	if limit > 2000 {
+		limit = 2000
+	}
+	normalized := strings.ReplaceAll(column, "`", "")
+	query := "SELECT COALESCE(course_name,''),COALESCE(class_info,''),COALESCE(teacher,''),COALESCE(classroom,'')," +
+		"COALESCE(day_of_week,0),COALESCE(start_period,0),COALESCE(end_period,0),COALESCE(weeks,'') " +
+		"FROM audit_courses WHERE semester=? AND FIND_IN_SET(?, " +
+		"REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(`" + normalized + "`, '，', ','), '、', ','), '；', ','), ';', ','), ', ', ','), ' ,', ',')) > 0 " +
+		"ORDER BY day_of_week,start_period,course_name,class_info LIMIT ?"
+	values, err := s.scanAuditScheduleLookup(ctx, query, semester, value, limit)
+	if err != nil || len(values) > 0 || dimension != "classroom" {
+		return values, err
+	}
+	// A manually typed partial room is useful for navigation. Teacher names
+	// remain exact to avoid confusing different people with similar names.
+	query = "SELECT COALESCE(course_name,''),COALESCE(class_info,''),COALESCE(teacher,''),COALESCE(classroom,'')," +
+		"COALESCE(day_of_week,0),COALESCE(start_period,0),COALESCE(end_period,0),COALESCE(weeks,'') " +
+		"FROM audit_courses WHERE semester=? AND classroom LIKE ? " +
+		"ORDER BY day_of_week,start_period,course_name,class_info LIMIT ?"
+	return s.scanAuditScheduleLookup(ctx, query, semester, "%"+value+"%", limit)
+}
+
+func (s *Store) scanAuditScheduleLookup(ctx context.Context, query string, args ...any) ([]AuditCourse, error) {
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	values := []AuditCourse{}
+	for rows.Next() {
+		var value AuditCourse
+		if err = rows.Scan(&value.Name, &value.ClassInfo, &value.Teacher, &value.Classroom,
+			&value.Day, &value.Start, &value.End, &value.Weeks); err != nil {
+			return nil, err
+		}
+		values = append(values, value)
+	}
+	return values, rows.Err()
 }
 
 func sortedKeys(values map[string]bool) []string {

@@ -60,7 +60,7 @@ func (s *Server) loginPartnerPreview(
 		"capabilities": map[string]bool{
 			"courses": true, "exams": true, "evaluation": true, "grades": true,
 			"credit": true, "freeclass": true, "gallery": true, "audit": true,
-			"library": true, "services": true, "notice": true, "feedback": true,
+			"library": true, "mentors": true, "services": true, "notice": true, "feedback": true,
 		},
 		"token": token, "credential_saved": false,
 	}, true, nil

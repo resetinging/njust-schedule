@@ -24,7 +24,8 @@ const LEVEL_MAP = {
 };
 
 function isNonGpaCourse(g) {
-    return NON_GPA_NATURES.includes((g.course_nature || '').trim());
+    return NON_GPA_NATURES.includes((g.course_nature || '').trim()) ||
+        isEnglishCourse(g.course_name);
 }
 
 function scoreToGp(score) {
@@ -46,7 +47,10 @@ function scoreToGp(score) {
 }
 
 function isEnglishCourse(name) {
-    return name === '通用英语' || name.startsWith('专用英语-');
+    const compact = String(name || '').replace(/\s+/g, '').trim();
+    return compact.startsWith('通用英语') ||
+        compact.startsWith('专业英语') ||
+        compact.startsWith('专用英语');
 }
 
 function cetToPercentage(cetScore, cetType) {
@@ -61,6 +65,7 @@ function calcGpa(grades, gpaOnly) {
     let totalWeighted = 0, totalCredits = 0;
     for (const g of grades || []) {
         if (gpaOnly && isNonGpaCourse(g)) continue;
+        if (isEnglishCourse(g.course_name)) continue;
         const credit = parseFloat(g.credit) || 0;
         if (credit <= 0) continue;
         let gp = parseFloat(g.grade_point) || 0;
@@ -461,7 +466,6 @@ function renderSemesterGpas(semesterGpas, currentSem) {
 function renderGrades(grades) {
     const tbody = document.getElementById('grade-body');
     tbody.innerHTML = '';
-    const isBaoyan = (currentGpaMode === 'baoyan');
 
     for (const g of grades) {
         const tr = document.createElement('tr');
@@ -469,13 +473,13 @@ function renderGrades(grades) {
         const credit = parseFloat(g.credit) || 0;
         const gp = parseFloat(g.grade_point) || 0;
         const excluded = isNonGpaCourse(g);
-        const engReplaced = isBaoyan && isEnglishCourse(g.course_name);
 
         let tagHtml = '';
         if (excluded) {
-            tagHtml = ' <span class="gpa-excluded-tag" title="通识教育选修课不计入绩点">不计入</span>';
-        } else if (engReplaced) {
-            tagHtml = ' <span class="gpa-excluded-tag cet-replaced" title="保研模式：英语课已被CET折算分替换">已替换</span>';
+            const reason = isEnglishCourse(g.course_name)
+                ? '通用/专业英语不计入绩点'
+                : '通识教育选修课不计入绩点';
+            tagHtml = ` <span class="gpa-excluded-tag" title="${reason}">不计入</span>`;
         }
 
         tr.innerHTML = `
@@ -490,7 +494,7 @@ function renderGrades(grades) {
             <td>${escapeHtml(g.course_nature || '-')}</td>
             <td>${escapeHtml(g.exam_type || '正常考试')}</td>
         `;
-        if (excluded || engReplaced) tr.classList.add('row-excluded');
+        if (excluded) tr.classList.add('row-excluded');
         tbody.appendChild(tr);
     }
 }

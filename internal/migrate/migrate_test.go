@@ -33,12 +33,17 @@ func schemaRowsForVersion(version string) *sqlmock.Rows {
 		}
 		if column.table == campusServicesTable && column.name == "offer_plans" &&
 			version != campusServiceOfferPlansVersion &&
-			version != campusServiceSecondaryContactVersion {
+			version != campusServiceSecondaryContactVersion &&
+			version != mentorDirectoryVersion {
 			continue
 		}
 		if column.table == campusServicesTable &&
 			(column.name == "secondary_contact_type" || column.name == "secondary_contact_value") &&
-			version != campusServiceSecondaryContactVersion {
+			version != campusServiceSecondaryContactVersion &&
+			version != mentorDirectoryVersion {
+			continue
+		}
+		if column.table == mentorsTable && version != mentorDirectoryVersion {
 			continue
 		}
 		key := column.table + "." + column.name
@@ -61,6 +66,9 @@ func indexRowsForVersion(version string) *sqlmock.Rows {
 			continue
 		}
 		if version == generalEducationVersion && (index.table == campusServicesTable || index.table == campusServiceLeadsTable) {
+			continue
+		}
+		if index.table == mentorsTable && version != mentorDirectoryVersion {
 			continue
 		}
 		nonUnique := 1
@@ -417,16 +425,46 @@ func TestEnsureAppliesRegisteredSafeMigrationFromBaseline(t *testing.T) {
 			WillReturnResult(sqlmock.NewResult(0, 0))
 	}
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO schema_migrations(version,applied_at) VALUES (?,NOW())")).
-		WithArgs(Version).
+		WithArgs(campusServiceSecondaryContactVersion).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
 	mock.ExpectQuery("SELECT TABLE_NAME,COLUMN_NAME").
-		WillReturnRows(schemaRowsForVersion(Version))
+		WillReturnRows(schemaRowsForVersion(campusServiceSecondaryContactVersion))
 	expectTextColumns(mock)
 	mock.ExpectQuery("SELECT TABLE_NAME,INDEX_NAME,COLUMN_NAME,NON_UNIQUE").
-		WillReturnRows(indexRowsForVersion(Version))
+		WillReturnRows(indexRowsForVersion(campusServiceSecondaryContactVersion))
 	mock.ExpectQuery(regexp.QuoteMeta("SELECT COUNT(*) FROM schema_migrations WHERE version=?")).
-		WithArgs(Version).
+		WithArgs(campusServiceSecondaryContactVersion).
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
+
+	mock.ExpectExec(regexp.QuoteMeta(mentorsCreateTable)).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	for _, index := range indexes {
+		if index.table != mentorsTable {
+			continue
+		}
+		mock.ExpectQuery("SELECT COLUMN_NAME,NON_UNIQUE").
+			WithArgs(index.table, index.name).
+			WillReturnRows(sqlmock.NewRows([]string{"COLUMN_NAME", "NON_UNIQUE"}))
+		kind := "INDEX"
+		if strings.HasPrefix(index.name, "uq_") {
+			kind = "UNIQUE INDEX"
+		}
+		statement := fmt.Sprintf("CREATE %s `%s` ON `%s` (%s)", kind, index.name, index.table, quoteColumns(index.columns))
+		mock.ExpectExec(regexp.QuoteMeta(statement)).
+			WillReturnResult(sqlmock.NewResult(0, 0))
+	}
+	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO schema_migrations(version,applied_at) VALUES (?,NOW())")).
+		WithArgs(mentorDirectoryVersion).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+
+	mock.ExpectQuery("SELECT TABLE_NAME,COLUMN_NAME").
+		WillReturnRows(schemaRowsForVersion(mentorDirectoryVersion))
+	expectTextColumns(mock)
+	mock.ExpectQuery("SELECT TABLE_NAME,INDEX_NAME,COLUMN_NAME,NON_UNIQUE").
+		WillReturnRows(indexRowsForVersion(mentorDirectoryVersion))
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT COUNT(*) FROM schema_migrations WHERE version=?")).
+		WithArgs(mentorDirectoryVersion).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 	expectLockRelease(mock)
 
@@ -434,16 +472,18 @@ func TestEnsureAppliesRegisteredSafeMigrationFromBaseline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(applied) != 6 || applied[0] != generalEducationVersion ||
+	if len(applied) != 7 || applied[0] != generalEducationVersion ||
 		applied[1] != campusServicesVersion ||
 		applied[2] != campusServiceContactVersion ||
 		applied[3] != campusMaterialsVersion ||
 		applied[4] != campusServiceOfferPlansVersion ||
-		applied[5] != Version {
-		t.Fatalf("applied = %#v, want [%s %s %s %s %s %s]",
+		applied[5] != campusServiceSecondaryContactVersion ||
+		applied[6] != mentorDirectoryVersion {
+		t.Fatalf("applied = %#v, want [%s %s %s %s %s %s %s]",
 			applied, generalEducationVersion, campusServicesVersion,
 			campusServiceContactVersion, campusMaterialsVersion,
-			campusServiceOfferPlansVersion, Version)
+			campusServiceOfferPlansVersion, campusServiceSecondaryContactVersion,
+			mentorDirectoryVersion)
 	}
 	if err = mock.ExpectationsWereMet(); err != nil {
 		t.Fatal(err)
@@ -552,7 +592,10 @@ func TestAutoSafeMigrationRequiresKnownBaseline(t *testing.T) {
 	if migration, ok := nextAutoSafeMigration(map[string]bool{campusMaterialsVersion: true}); !ok || migration.to != campusServiceOfferPlansVersion {
 		t.Fatalf("migration=%#v ok=%v", migration, ok)
 	}
-	if migration, ok := nextAutoSafeMigration(map[string]bool{campusServiceOfferPlansVersion: true}); !ok || migration.to != Version {
+	if migration, ok := nextAutoSafeMigration(map[string]bool{campusServiceOfferPlansVersion: true}); !ok || migration.to != campusServiceSecondaryContactVersion {
+		t.Fatalf("migration=%#v ok=%v", migration, ok)
+	}
+	if migration, ok := nextAutoSafeMigration(map[string]bool{campusServiceSecondaryContactVersion: true}); !ok || migration.to != mentorDirectoryVersion {
 		t.Fatalf("migration=%#v ok=%v", migration, ok)
 	}
 }

@@ -48,6 +48,11 @@ func (s *Server) startJobs() {
 	if envEnabled("FREE_CLASSROOM_PREWARM") {
 		s.runDaily("freeclass-prewarm", 0, 2, s.prewarmFreeClassrooms)
 	}
+	s.runDaily("mentor-directory", 0, 15, func(context.Context) {
+		if !s.startMentorSync(false) {
+			s.logger.Info("导师目录同步已在运行，跳过本次每日任务")
+		}
+	})
 	if s.remindersEnabled() {
 		s.runLoop("reminder", 10*time.Minute, true, s.runReminderJobs)
 	}

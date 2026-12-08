@@ -358,6 +358,37 @@
         </div>
       </div>
 
+      <div class="card">
+        <h3>🎓 导师与教师目录</h3>
+        <p class="dim" style="margin-bottom:12px">后端每天 00:15 从教师个人主页同步。普通同步会复用 30 天内的详情；强制同步会重新抓取全部教师详情。抓取或保存失败时保留上一份完整快照，小程序只读取本服务数据库。</p>
+        <div class="audit-status-grid">
+          <div class="audit-status-item">
+            <span>教师记录</span>
+            <strong id="mentorCount">-</strong>
+          </div>
+          <div class="audit-status-item">
+            <span>导师数量</span>
+            <strong id="mentorMentorCount">-</strong>
+          </div>
+          <div class="audit-status-item">
+            <span>最后同步</span>
+            <strong id="mentorUpdated">-</strong>
+          </div>
+          <div class="audit-status-item">
+            <span>任务状态</span>
+            <strong id="mentorState">-</strong>
+          </div>
+        </div>
+        <p class="dim audit-message" id="mentorMessage"></p>
+        <div class="ann-actions">
+          <span class="dim" id="mentorHint"></span>
+          <div class="btn-group">
+            <button id="mentorSyncBtn" class="ghost ann-save">立即增量同步</button>
+            <button id="mentorForceSyncBtn" class="primary ann-save">强制全量同步</button>
+          </div>
+        </div>
+      </div>
+
     </section>
 
     <section id="panel-feedback" class="panel">
@@ -385,6 +416,6 @@
     <div id="drawerBody" class="drawer-body"></div>
   </div>
 
-  <script src="/static/js/admin.js?v=20261124-1"></script>
+  <script src="/static/js/admin.js?v=20261208-1"></script>
 </body>
 </html>

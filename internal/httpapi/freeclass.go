@@ -21,15 +21,26 @@ var freeClassroomSlots = map[string][2]int{
 var weekdayNames = []string{"", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"}
 
 func teachingWeek(firstMonday string, now time.Time) int {
-	date, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(firstMonday), beijing)
-	if err != nil {
-		return 1
-	}
-	week := int(now.In(beijing).Sub(date).Hours()/24)/7 + 1
-	if week < 1 || week > 25 {
+	week, ok := teachingWeekForDate(firstMonday, now)
+	if !ok {
 		return 1
 	}
 	return week
+}
+
+func teachingWeekForDate(firstMonday string, target time.Time) (int, bool) {
+	date, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(firstMonday), beijing)
+	if err != nil {
+		return 0, false
+	}
+	target = target.In(beijing)
+	targetDate := time.Date(target.Year(), target.Month(), target.Day(), 0, 0, 0, 0, beijing)
+	days := int(targetDate.Sub(date).Hours() / 24)
+	if days < 0 {
+		return 0, false
+	}
+	week := days/7 + 1
+	return week, week <= 30
 }
 
 func freeClassCacheKey(campus string, weekday, jc1, jc2, week int, semester, building string) string {
@@ -62,6 +73,30 @@ func freeClassPendingResponse(campus string, weekday, jc1, jc2, week int, semest
 		"buildings": []string{}, "count": 0, "rooms": []string{},
 		"message": "服务端正在准备该时段数据，请稍后刷新",
 	}
+}
+
+func withFreeClassDate(payload map[string]any, date string) map[string]any {
+	if payload == nil || strings.TrimSpace(date) == "" {
+		return payload
+	}
+	result := make(map[string]any, len(payload)+2)
+	for key, value := range payload {
+		result[key] = value
+	}
+	parsed, err := time.ParseInLocation("2006-01-02", date, beijing)
+	if err == nil {
+		result["date"] = date
+		result["date_label"] = parsed.Format("1月2日") + " " + weekdayNames[isoWeekday(parsed)]
+	}
+	return result
+}
+
+func isoWeekday(value time.Time) int {
+	day := int(value.In(beijing).Weekday())
+	if day == 0 {
+		return 7
+	}
+	return day
 }
 
 type sharedJWCCandidate struct {
@@ -288,12 +323,6 @@ func (s *Server) freeClassrooms(w http.ResponseWriter, r *http.Request) {
 		campus = "孝陵卫"
 	}
 	weekday := parseInt(q.Get("weekday"), 0, 0, 7)
-	if weekday == 0 {
-		weekday = int(time.Now().In(beijing).Weekday())
-		if weekday == 0 {
-			weekday = 7
-		}
-	}
 	jc1 := parseInt(q.Get("jc1"), 0, 0, 13)
 	jc2 := parseInt(q.Get("jc2"), 0, 0, 13)
 	if jc1 < 1 || jc2 < jc1 {
@@ -305,31 +334,57 @@ func (s *Server) freeClassrooms(w http.ResponseWriter, r *http.Request) {
 	}
 	semester := s.semesterFor(r, sess)
 	week := parseInt(q.Get("week"), 0, 0, 30)
-	if week == 0 {
-		firstMonday, err := s.store.UserSetting(r.Context(), sess.StudentID, "first_week_date:"+semester)
+	date := strings.TrimSpace(q.Get("date"))
+	if date != "" {
+		parsed, parseErr := time.ParseInLocation("2006-01-02", date, beijing)
+		if parseErr != nil {
+			writeError(w, http.StatusBadRequest, "查询日期格式无效")
+			return
+		}
+		firstMonday, err := s.freeClassFirstMonday(r, sess.StudentID, semester)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "读取教学周次失败")
 			return
 		}
-		if firstMonday == "" {
-			firstMonday, err = s.store.Setting(r.Context(), "first_week_date")
+		resolvedWeek, valid := teachingWeekForDate(firstMonday, parsed)
+		if !valid {
+			writeError(w, http.StatusBadRequest, "查询日期不在当前学期教学周内")
+			return
+		}
+		weekday = isoWeekday(parsed)
+		week = resolvedWeek
+		date = parsed.Format("2006-01-02")
+	} else {
+		if weekday == 0 {
+			weekday = isoWeekday(time.Now())
+		}
+		if week == 0 {
+			firstMonday, err := s.freeClassFirstMonday(r, sess.StudentID, semester)
 			if err != nil {
 				writeError(w, http.StatusInternalServerError, "读取教学周次失败")
 				return
 			}
+			week = teachingWeek(firstMonday, time.Now())
 		}
-		week = teachingWeek(firstMonday, time.Now())
 	}
 	building := strings.TrimSpace(q.Get("building"))
 	if len([]rune(building)) > 50 {
 		building = string([]rune(building)[:50])
 	}
 	if payload, ok := s.cachedFreeClassrooms(campus, weekday, jc1, jc2, week, semester, building); ok {
-		writeJSON(w, http.StatusOK, payload)
+		writeJSON(w, http.StatusOK, withFreeClassDate(payload, date))
 		return
 	}
 	s.scheduleFreeClassroomRefresh(campus, weekday, jc1, jc2, week, semester, building)
-	writeJSON(w, http.StatusOK, freeClassPendingResponse(campus, weekday, jc1, jc2, week, semester, building))
+	writeJSON(w, http.StatusOK, withFreeClassDate(freeClassPendingResponse(campus, weekday, jc1, jc2, week, semester, building), date))
+}
+
+func (s *Server) freeClassFirstMonday(r *http.Request, sid, semester string) (string, error) {
+	firstMonday, err := s.store.UserSetting(r.Context(), sid, "first_week_date:"+semester)
+	if err != nil || firstMonday != "" {
+		return firstMonday, err
+	}
+	return s.store.Setting(r.Context(), "first_week_date")
 }
 
 func parseUnix(raw string) int64 {

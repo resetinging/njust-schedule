@@ -442,11 +442,21 @@ func (s *Server) adminDeleteSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "删除会话失败，请稍后重试")
 		return
 	}
+	recoveryRevoked := false
+	if err = s.auth.DropRecoverySession(r.Context(), sid); err != nil {
+		s.logger.Warn("管理员撤销设备恢复令牌失败", "sid_prefix", maskedSID(sid), "error", err)
+	} else {
+		recoveryRevoked = true
+	}
 	count := 0
 	if removed {
 		count = 1
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"success": true, "student_id": sid, "removed": count, "message": "会话已删除，Cookie 已保留"})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": true, "student_id": sid, "removed": count,
+		"recovery_revoked": recoveryRevoked,
+		"message":          "会话与设备恢复凭证已删除，Cookie 已保留",
+	})
 }
 
 func (s *Server) auditStatus(ctx context.Context, semester string) map[string]any {

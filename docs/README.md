@@ -2,7 +2,7 @@
 
 > 状态：现行文档索引
 
-> 最后整理：2026-12-01
+> 最后整理：2026-12-08
 >
 > Agent 接手时按以下顺序阅读：仓库 `AGENTS.md` → 本文 → `HANDOFF.md` → 当前架构 → 对应领域文档。
 
@@ -35,7 +35,7 @@
 | 文档 | 状态 | 用途 |
 |---|---|---|
 | [api/README.md](api/README.md) | 现行 | 前后端接口鉴权、参数、错误和文档维护规则 |
-| [frontend-backend-contract.md](api/frontend-backend-contract.md) | 现行 | 128 条后端路由、19 个前端 API 模块和调用映射 |
+| [frontend-backend-contract.md](api/frontend-backend-contract.md) | 现行 | 134 条后端路由、20 个前端 API 模块和调用映射 |
 
 ## 操作与发布
 
@@ -53,6 +53,7 @@
 | [island-ui-redesign-2026-10-25.md](product/island-ui-redesign-2026-10-25.md) | 现行 | 小程序 Island 悬浮岛式界面规范与执行记录 |
 | [exam-status-fix-2026-10-28.md](product/exam-status-fix-2026-10-28.md) | 现行 | 考试逐场状态、分组、缓存与异步竞态修复说明 |
 | [library-inventory-2026-10-29.md](product/library-inventory-2026-10-29.md) | 现行 | 图书馆公共馆藏检索/逐册库存、OPAC 接口、缓存与测试 |
+| [mentor-directory-2026-12-08.md](product/mentor-directory-2026-12-08.md) | 现行 | 导师与教师目录、每日同步、查询筛选、管理员入口和迁移 |
 | [user-data-daily-sync-2026-11-01.md](product/user-data-daily-sync-2026-11-01.md) | 历史 | 已停用的用户数据每日批量预热方案 |
 | [competition-announcement-integration-2026-11-01.md](product/competition-announcement-integration-2026-11-01.md) | 现行 | 竞赛公告官方源核验、管理员维护、后台校验与信息中心竞赛 Tab |
 | [schedule-features-2026-11-30.md](product/schedule-features-2026-11-30.md) | 现行 | 已修课程汇总、教室整周课表、课程覆盖备注与 ICS 导出 |

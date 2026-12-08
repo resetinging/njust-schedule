@@ -89,6 +89,22 @@ func TestRandomPersistentClientsKeepsActiveCandidatesWhenStoreFails(t *testing.T
 	}
 }
 
+func TestTeachingWeekForDate(t *testing.T) {
+	week, ok := teachingWeekForDate("2026-12-07", time.Date(2026, 12, 8, 9, 0, 0, 0, beijing))
+	if !ok || week != 1 {
+		t.Fatalf("week=%d ok=%v, want week 1", week, ok)
+	}
+	if weekday := isoWeekday(time.Date(2026, 12, 8, 9, 0, 0, 0, beijing)); weekday != 2 {
+		t.Fatalf("weekday=%d, want 2", weekday)
+	}
+	if _, ok = teachingWeekForDate("2026-12-07", time.Date(2026, 12, 6, 9, 0, 0, 0, beijing)); ok {
+		t.Fatal("date before the first teaching week should be rejected")
+	}
+	if _, ok = teachingWeekForDate("2026-12-07", time.Date(2027, 8, 1, 9, 0, 0, 0, beijing)); ok {
+		t.Fatal("date after week 30 should be rejected")
+	}
+}
+
 func TestFreeClassroomQueryReturnsPendingWithoutLiveJWCFetch(t *testing.T) {
 	manager, err := session.NewManager(time.Hour, 10, "", nil)
 	if err != nil {

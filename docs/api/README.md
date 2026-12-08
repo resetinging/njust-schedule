@@ -35,6 +35,7 @@ wx.cloud.callContainer({
 |---|---|---|
 | 公开 | 无 | 健康检查、静态资源、公开内容、校园服务与资料库 |
 | 学生会话 | `X-Auth-Token` | 登录、课表、成绩、教务和校园工具接口 |
+| 设备恢复 | `student_id` + `recovery_token` | 仅用于 `/api/resume-session` 恢复失效会话 |
 | 删除凭证 | `X-Credential-Delete-Token` | 仅删除服务端保存的加密密码 |
 | 管理员 | `X-Admin-Token` | `/api/admin/*` 管理接口 |
 

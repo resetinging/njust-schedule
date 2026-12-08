@@ -19,6 +19,7 @@ import (
 	"github.com/resetinging/njust-schedule/internal/config"
 	"github.com/resetinging/njust-schedule/internal/jwc"
 	"github.com/resetinging/njust-schedule/internal/library"
+	"github.com/resetinging/njust-schedule/internal/mentor"
 	"github.com/resetinging/njust-schedule/internal/security"
 	"github.com/resetinging/njust-schedule/internal/session"
 	"github.com/resetinging/njust-schedule/internal/store"
@@ -39,6 +40,9 @@ type Server struct {
 	// 图书馆公共馆藏：匿名只读上游 + 全用户共享缓存（无需教务 Cookie）。
 	library      *library.Client
 	librarySlots chan struct{}
+	mentorSource mentorSource
+	mentorMu     sync.Mutex
+	mentorSync   mentorSyncState
 
 	ctx      context.Context
 	cancel   context.CancelFunc
@@ -136,8 +140,9 @@ func New(cfg config.Config, db *sql.DB, logger *slog.Logger) (*Server, error) {
 		auth: authn.New(repository, crypto, cfg.PersistentSessionTTL, cfg.CredentialTrustTTL), sessions: sessions,
 		logger: logger, jwcSlots: make(chan struct{}, cfg.JWMaxConcurrent),
 		library: library.NewClient(12 * time.Second), librarySlots: make(chan struct{}, cfg.LibraryMaxConcurrent),
-		captcha: captcha.NewSolver(cfg.CaptchaOCRModelPath, cfg.CaptchaOCRRuntimePath),
-		ctx:     ctx, cancel: cancel, qrs: map[string]*qrSession{}, cache: map[string]cacheEntry{},
+		mentorSource: mentor.NewClient(),
+		captcha:      captcha.NewSolver(cfg.CaptchaOCRModelPath, cfg.CaptchaOCRRuntimePath),
+		ctx:          ctx, cancel: cancel, qrs: map[string]*qrSession{}, cache: map[string]cacheEntry{},
 		dedupe: map[string]*inflight{}, rates: map[string][]time.Time{}, adminStarted: time.Now(),
 		adminRevoked: map[[32]byte]int64{}, bootPending: true,
 	}
@@ -242,7 +247,7 @@ func (s *Server) routes() []*webgo.Route {
 	}
 	return []*webgo.Route{
 		route(http.MethodGet, "/", s.index), route(http.MethodGet, "/healthz", s.health), route(http.MethodGet, "/readyz", s.ready), route(http.MethodGet, "/metrics", s.metrics),
-		route(http.MethodGet, "/api/get-captcha", s.legacyCaptcha), route(http.MethodPost, "/api/login", s.legacyLogin), route(http.MethodPost, "/api/login-manual", s.legacyLogin), route(http.MethodPost, "/api/get-webvpn-captcha", s.loginCompat), route(http.MethodPost, "/api/login-webvpn-manual", s.legacyManualLogin), route(http.MethodPost, "/api/login-webvpn", s.login),
+		route(http.MethodGet, "/api/get-captcha", s.legacyCaptcha), route(http.MethodPost, "/api/login", s.legacyLogin), route(http.MethodPost, "/api/login-manual", s.legacyLogin), route(http.MethodPost, "/api/get-webvpn-captcha", s.loginCompat), route(http.MethodPost, "/api/login-webvpn-manual", s.legacyManualLogin), route(http.MethodPost, "/api/login-webvpn", s.login), route(http.MethodPost, "/api/resume-session", s.resumeSession),
 		route(http.MethodPost, "/api/sso-qr/start", s.qrStart), route(http.MethodGet, "/api/sso-qr/image", s.qrImage), route(http.MethodGet, "/api/sso-qr/status", s.qrStatus), route(http.MethodPost, "/api/sso-qr/cancel", s.qrCancel), route(http.MethodPost, "/api/logout", s.logout), route(http.MethodDelete, "/api/credentials", s.deleteCredential),
 		route(http.MethodGet, "/api/status", s.status), route(http.MethodGet, "/api/prefetch-status", s.prefetchStatus), route(http.MethodGet, "/api/connect-test", s.connectTest),
 		route(http.MethodGet, "/api/settings", s.getSettings), route(http.MethodPost, "/api/settings", s.saveSettings), route(http.MethodGet, "/api/semesters", s.semesters), route(http.MethodPost, "/api/semester", s.setSemester), route(http.MethodPost, "/api/clear-data", s.clearData),
@@ -254,9 +259,10 @@ func (s *Server) routes() []*webgo.Route {
 		route(http.MethodGet, "/api/course-categories", s.courseCategories),
 		route(http.MethodGet, "/api/schedule-customizations", s.scheduleCustomizations), route(http.MethodPut, "/api/schedule-customizations", s.saveScheduleCustomizations),
 		route(http.MethodGet, "/api/general-education-courses", s.generalEducationCourses), route(http.MethodGet, "/api/general-education-syllabus", s.generalEducationSyllabus),
-		route(http.MethodGet, "/api/free-classrooms", s.freeClassrooms), route(http.MethodGet, "/api/audit-courses", s.auditCourses),
+		route(http.MethodGet, "/api/free-classrooms", s.freeClassrooms), route(http.MethodGet, "/api/audit-courses", s.auditCourses), route(http.MethodGet, "/api/schedule-lookup", s.scheduleLookup),
 		route(http.MethodGet, "/api/classroom-buildings", s.classroomBuildings), route(http.MethodGet, "/api/classroom-schedule", s.classroomSchedule),
 		route(http.MethodGet, "/api/library/search", s.librarySearch), route(http.MethodGet, "/api/library/item", s.libraryItem),
+		route(http.MethodGet, "/api/mentors/meta", s.mentorsMeta), route(http.MethodGet, "/api/mentors/search", s.mentorsSearch),
 		route(http.MethodGet, "/api/audit-options", s.auditOptions), route(http.MethodGet, "/api/audit-favorites", s.auditFavorites), route(http.MethodPost, "/api/audit-favorites", s.saveAuditFavorite), route(http.MethodDelete, "/api/audit-favorites/:favoriteID", s.deleteAuditFavorite),
 		route(http.MethodGet, "/api/campus-services", s.campusServices), route(http.MethodGet, "/api/campus-services/:serviceID", s.campusServiceDetail), route(http.MethodPost, "/api/campus-services/:serviceID/leads", s.createCampusServiceLead),
 		route(http.MethodGet, "/api/campus-materials/meta", s.campusMaterialMeta), route(http.MethodGet, "/api/campus-materials/:materialID", s.campusMaterialDetail), route(http.MethodGet, "/api/campus-materials", s.campusMaterials),
@@ -267,6 +273,7 @@ func (s *Server) routes() []*webgo.Route {
 		route(http.MethodGet, "/api/admin/campus-materials", s.adminCampusMaterials), route(http.MethodPost, "/api/admin/campus-materials", s.adminSaveCampusMaterials), route(http.MethodPost, "/api/admin/campus-material-contact", s.adminSaveCampusMaterialContact),
 		route(http.MethodGet, "/admin", s.adminPage), route(http.MethodGet, "/admin/", s.adminPage), route(http.MethodPost, "/api/admin/login", s.adminLogin), route(http.MethodPost, "/api/admin/logout", s.adminLogout), route(http.MethodGet, "/api/admin/summary", s.adminSummary), route(http.MethodGet, "/api/admin/users", s.adminUsers), route(http.MethodGet, "/api/admin/users/:sid", s.adminUser), route(http.MethodGet, "/api/admin/stats/grades", s.adminGradeStats), route(http.MethodGet, "/api/admin/requests", s.adminRequests), route(http.MethodGet, "/api/admin/sessions", s.adminSessions), route(http.MethodDelete, "/api/admin/sessions/:sid", s.adminDeleteSession), route(http.MethodGet, "/api/admin/audit-status", s.adminAuditStatus), route(http.MethodPost, "/api/admin/audit-sync", s.adminAuditSync), route(http.MethodGet, "/api/admin/general-education-status", s.adminGeneralEducationStatus), route(http.MethodPost, "/api/admin/general-education-sync", s.adminGeneralEducationSync), route(http.MethodGet, "/api/admin/stats/requests", s.adminRequestStats), route(http.MethodGet, "/api/admin/analytics", s.adminAnalytics), route(http.MethodGet, "/api/admin/announcement", s.adminAnnouncement), route(http.MethodPost, "/api/admin/announcement", s.adminSaveAnnouncement), route(http.MethodGet, "/api/admin/content-board", s.adminContentBoard), route(http.MethodPost, "/api/admin/content-board", s.adminSaveContentBoard), route(http.MethodGet, "/api/admin/campus-services", s.adminCampusServices), route(http.MethodPost, "/api/admin/campus-services", s.adminSaveCampusServices), route(http.MethodGet, "/api/admin/campus-service-leads", s.adminCampusServiceLeads), route(http.MethodPost, "/api/admin/campus-service-leads/:leadID/reveal", s.adminRevealCampusServiceLead), route(http.MethodPost, "/api/admin/campus-service-leads/:leadID/status", s.adminUpdateCampusServiceLead), route(http.MethodGet, "/api/admin/freeclass-account", s.adminFreeclassAccount), route(http.MethodPost, "/api/admin/freeclass-account", s.adminSaveFreeclassAccount), route(http.MethodPost, "/api/admin/fetch-names", s.adminFetchNames), route(http.MethodGet, "/api/admin/feedback", s.adminFeedback), route(http.MethodPost, "/api/admin/feedback/:fid", s.adminFeedbackStatus), route(http.MethodDelete, "/api/admin/feedback/:fid", s.adminDeleteFeedback), route(http.MethodPost, "/api/admin/feedback/:fid/reply", s.adminReplyFeedback), route(http.MethodGet, "/api/admin/check", s.adminCheck),
 		route(http.MethodGet, "/api/admin/material-source-stats", s.adminMaterialSourceStats),
+		route(http.MethodGet, "/api/admin/mentors/status", s.adminMentorsStatus), route(http.MethodPost, "/api/admin/mentors/sync", s.adminMentorsSync),
 		route(http.MethodGet, "/static/:path*", s.staticFile),
 	}
 }

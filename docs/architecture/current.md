@@ -1,6 +1,6 @@
 # 小程序与后端架构
 
-> 状态：现行；最后核对：2026-11-24
+> 状态：现行；最后核对：2026-12-08
 
 本文描述课表助手微信小程序与 Go/WebGo 后端的现行职责、数据流和兼容边界。
 
@@ -36,8 +36,9 @@
 | HTTP | internal/httpapi | 路由、认证、响应契约、管理端和后台任务 |
 | 教务网关 | internal/jwc | SSO、Cookie、页面表单解析、数据抓取与提交 |
 | 公共馆藏网关 | internal/library | 匿名 OPAC 检索 JSON / 馆藏 HTML 解析、ID 与响应上限校验 |
+| 导师目录网关 | internal/mentor | 教师主页目录查询、详情页解析、字段归一化和内置基线 |
 | 校园服务 | internal/campus | 分类、日期、服务文案、联系方式、电话卡套餐与禁用承诺校验 |
-| 认证 | internal/authn | 加密密码、24 小时信任、30 天持久 Cookie |
+| 认证 | internal/authn | 加密密码、24 小时信任、30 天持久 Cookie、设备恢复令牌 |
 | 会话 | internal/session | X-Auth-Token、LRU、单学号单 token、Redis 恢复 |
 | 数据访问 | internal/store | database/sql 查询、事务和快照替换 |
 | 迁移 | internal/migrate | MySQL 命名锁、幂等 DDL、版本与 Schema 校验 |
@@ -76,8 +77,11 @@ internal/httpapi 不直接解析教务 HTML，internal/jwc 不直接写业务数
 2. GET /api/sso-qr/status 轮询智慧理工状态。
 3. 用户确认后，后端换取 SSO 票据并进入教务。
 4. 后端从实际教务页面识别学号、姓名和账号类型，保存持久 Cookie 并签发 token。
+5. 后端同时签发设备恢复令牌，数据库只保存加密摘要和到期时间；小程序保存原始令牌。
 
-二维码登录不会凭空得到密码，因此只更新 Cookie，不创建密码记录。
+二维码登录不会凭空得到密码，因此只更新 Cookie，不创建密码记录。会话失效时，
+小程序可凭设备恢复令牌调用 `POST /api/resume-session` 复用持久 Cookie；
+恢复令牌无效或教务 Cookie 过期后才要求重新扫码。
 
 微信订阅使用的 `X-WX-OPENID` 只在请求经过微信云托管网关时可信。生产服务必须置于该网关之后，由网关覆盖该请求头，不得把容器端口绕过网关直接暴露给公网；后端还会拒绝超长或包含非法字符的 OpenID。
 
@@ -88,8 +92,10 @@ internal/httpapi 不直接解析教务 HTML，internal/jwc 不直接写业务数
 | X-Auth-Token 会话 | 12 小时无活动 | 小程序访问本服务 API |
 | 保存密码的信任 | 24 小时 | 相同密码输入时允许优先探测 Cookie |
 | 持久教务 Cookie | 30 天上限 | 减少重复 SSO 和供后台共享任务使用 |
+| 设备恢复令牌 | 30 天上限 | 扫码或密码登录后恢复失效的 X-Auth-Token |
 
-退出登录和管理员删除会话只删除第一类状态，不删除密码和持久 Cookie。
+退出登录和管理员删除会话会删除第一类状态并撤销设备恢复令牌，不删除密码和持久
+教务 Cookie。新登录会覆盖同学号旧恢复令牌，保持单学号单会话语义。
 
 未配置 Redis 时 token 在单实例内存中；配置 Redis 后，会话密文写入 Redis，并使用学号到 token 的映射保证单学号单会话。Redis 写失败时不切换内存会话。
 
@@ -139,6 +145,8 @@ internal/httpapi 不直接解析教务 HTML，internal/jwc 不直接写业务数
 ### 2. 空教室
 
 - GET /api/free-classrooms 只要求小程序从服务端取结果。
+- 小程序优先传 `date=YYYY-MM-DD`；后端按教学第一周换算星期和周次，旧客户端的
+  `weekday`、`week` 参数继续兼容。
 - 相同参数的并发请求会合并。
 - 内存缓存持续到次日 00:02。
 - 开启 FREE_CLASSROOM_PREWARM 时，启动和每日 00:02 预热本周一至周日、两校区各大节。
@@ -152,6 +160,9 @@ internal/httpapi 不直接解析教务 HTML，internal/jwc 不直接写业务数
 - 教室课表与空教室使用同一类共享本科会话池，研究生和博士生登录后也可只读使用；不会使用研究生会话访问本科教务。
 - 用户请求先读共享缓存；未命中时返回准备中并由后台补缓存，缓存持续到次日 00:02。
 - 教室结果包含房间、课程、教师、周次、班级、星期和节次，小程序复用只读 `week-grid` 展示。
+- 空教室页面只展示空闲教室名称，不再点击打开教室排课；独立“教室课表”和“教师课表”入口统一使用 `week-grid`。
+- `GET /api/schedule-lookup` 直接读取 `audit_courses` 全校课程快照：教室先精确匹配、未命中再模糊匹配；教师姓名按分隔后的完整姓名匹配。查询不访问教务。
+- 共享课表返回值包含目录更新时间；目录超过 36 小时未更新时标记 stale。目录为空时返回 pending 并提示先完成同步。
 
 ### 4. 蹭课目录
 
@@ -163,7 +174,16 @@ internal/httpapi 不直接解析教务 HTML，internal/jwc 不直接写业务数
 
 课程单元格按“课程名列 + 上课时间列”解析。班级、教师、周次和教室允许多行、多值；显示层可聚合，查询索引使用拆分结果。
 
-### 5. 通识选修课大纲
+### 5. 导师与教师目录
+
+- `GET /api/mentors/meta` 返回教师总数、导师数量、学院/职称/导师类型计数和更新时间。
+- `GET /api/mentors/search` 支持关键词、学院、导师类型、职称和 `mentor_only` 分页筛选，只读取 `mentors`。
+- 服务端启动时立即同步一次，之后每天 `00:15` 同步；管理员可触发增量或强制全量同步。
+- 教师唯一键为 `siteId:columnId`；同名教师不合并。目录全量读取，详情按新增、主页变化或超过 30 天增量刷新。
+- 首次部署使用服务二进制内嵌的 gzip 基线导入；新快照在事务中整体替换，失败时保留旧数据。
+- 小程序不直接访问教师主页，只请求本服务。详见 [导师与教师目录](../product/mentor-directory-2026-12-08.md)。
+
+### 6. 通识选修课大纲
 
 - 管理员通过 `/api/admin/general-education-sync` 触发共享目录刷新。
 - 开启 `GENERAL_EDUCATION_SYNC` 时，每日 00:10 检查目录是否缺失或超过 24 小时未更新。
@@ -172,7 +192,7 @@ internal/httpapi 不直接解析教务 HTML，internal/jwc 不直接写业务数
 - `GET /api/general-education-courses` 按学期、关键词和分页返回目录。
 - `GET /api/general-education-syllabus?course_code=...` 按需读取课程详情页并缓存，避免刷新目录时一次请求数百个详情页。
 
-### 6. 校园服务
+### 7. 校园服务
 
 - `GET /api/campus-services` 与 `GET /api/campus-services/:id` 公开读取已审核、启用、在有效期内且已配置公开联系方式的校园服务；当前不依赖教务或外部上游。
 - 服务列表不返回联系字段，详情返回管理员配置的微信号或 QQ 号及添加提示；用户复制号码后前往对应 App 添加，无需登录。
@@ -183,14 +203,14 @@ internal/httpapi 不直接解析教务 HTML，internal/jwc 不直接写业务数
 - 电话卡服务在 `campus_services.offer_plans` 保存结构化套餐数组；公开详情返回套餐名称、流量、宽带和权益。小程序电话卡分类只渲染套餐卡片与联系方式，不显示通用服务内容、资质说明、适用人群、有效期或办理须知。
 - 所有校园服务支持第一、第二联系方式，可同时公开微信号和 QQ 号；小程序详情底部按实际配置并排渲染复制按钮，单项自动占满整行。
 
-### 7. 外部请求错误
+### 8. 外部请求错误
 
 - JSON 错误统一返回 `success=false`、稳定 `code`、`message`、`retryable` 和 `rid`。
 - 教务错误按会话、验证码、超时、客户端取消、上游 HTTP、页面格式、网络和数据库错误分类；未知教务异常默认 `JWC_UPSTREAM_ERROR`。
 - 详细日志包含脱敏学号、操作名、状态码和清洗后的底层错误，不记录密码、Cookie、Token、完整响应正文或带查询参数的 URL。
 - 考试刷新以有效 HTML 空表作为 0 场考试；JSON 补充接口失败不会覆盖已确认的 HTML 结果。
 
-### 8. 复习资料库
+### 9. 复习资料库
 
 - `campus_materials` 以资料为主数据，保存名称、价格分、说明、启用和排序；`campus_material_tags` 保存学院/专业多标签。
 - `GET /api/campus-materials` 支持名称模糊搜索、学院多选和专业多选；同类型标签为 OR，不同类型为 AND。
@@ -242,8 +262,9 @@ internal/httpapi 不直接解析教务 HTML，internal/jwc 不直接写业务数
 | 复习资料 | /api/campus-materials、/api/campus-materials/meta、/api/campus-materials/:id |
 | 管理资料 | /api/admin/campus-materials、/api/admin/campus-material-contact |
 | 空教室 | /api/free-classrooms |
-| 教室课表 | /api/classroom-buildings、/api/classroom-schedule |
-| 蹭课 | /api/audit-courses、/api/audit-options、/api/audit-favorites |
+| 教室课表 | /api/classroom-buildings、/api/classroom-schedule、/api/schedule-lookup |
+| 导师目录 | /api/mentors/meta、/api/mentors/search |
+| 蹭课与教师课表 | /api/audit-courses、/api/audit-options、/api/schedule-lookup、/api/audit-favorites |
 | 同步 | /api/sync/versions |
 | 订阅 | /api/subscribe/status、/api/subscribe/grant、/api/subscribe/test-send |
 | 内容 | /api/feedback、/api/my-feedback、/api/content-board、/api/announcement、/api/gallery-*、/api/font/* |

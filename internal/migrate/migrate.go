@@ -19,12 +19,14 @@ const (
 	campusMaterialsVersion               = "1004_campus_materials"
 	campusServiceOfferPlansVersion       = "1005_campus_service_offer_plans"
 	campusServiceSecondaryContactVersion = "1006_campus_service_secondary_contact"
-	Version                              = campusServiceSecondaryContactVersion
+	mentorDirectoryVersion               = "1007_mentor_directory"
+	Version                              = mentorDirectoryVersion
 	generalEducationTable                = "general_education_syllabi"
 	campusServicesTable                  = "campus_services"
 	campusServiceLeadsTable              = "campus_service_leads"
 	campusMaterialsTable                 = "campus_materials"
 	campusMaterialTagsTable              = "campus_material_tags"
+	mentorsTable                         = "mentors"
 )
 
 const lockName = "njust_schedule_schema_migration"
@@ -100,6 +102,35 @@ const campusMaterialTagsCreateTable = `CREATE TABLE IF NOT EXISTS campus_materia
 	KEY ix_campus_material_tags_material (material_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`
 
+const mentorsCreateTable = `CREATE TABLE IF NOT EXISTS mentors (
+	teacher_key VARCHAR(64) NOT NULL PRIMARY KEY,
+	site_id VARCHAR(20) NOT NULL DEFAULT '',
+	column_id VARCHAR(32) NOT NULL DEFAULT '',
+	name VARCHAR(100) NOT NULL DEFAULT '',
+	department VARCHAR(200) NOT NULL DEFAULT '',
+	source_department VARCHAR(200) NOT NULL DEFAULT '',
+	career VARCHAR(100) NOT NULL DEFAULT '',
+	post VARCHAR(100) NOT NULL DEFAULT '',
+	mentor_type_raw VARCHAR(300) NOT NULL DEFAULT '',
+	mentor_type VARCHAR(100) NOT NULL DEFAULT '',
+	phone VARCHAR(100) NOT NULL DEFAULT '',
+	email VARCHAR(200) NOT NULL DEFAULT '',
+	postal_code VARCHAR(50) NOT NULL DEFAULT '',
+	work_unit VARCHAR(200) NOT NULL DEFAULT '',
+	address VARCHAR(300) NOT NULL DEFAULT '',
+	homepage VARCHAR(500) NOT NULL DEFAULT '',
+	source_url VARCHAR(500) NOT NULL DEFAULT '',
+	detail_error VARCHAR(300) NOT NULL DEFAULT '',
+	detail_fetched_at DATETIME NULL,
+	active TINYINT(1) NOT NULL DEFAULT 1,
+	updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+	KEY ix_mentors_name (name),
+	KEY ix_mentors_department (department),
+	KEY ix_mentors_mentor_type (mentor_type),
+	KEY ix_mentors_career (career),
+	KEY ix_mentors_active (active)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`
+
 var campusMaterialSeed = []struct {
 	ID          string
 	Name        string
@@ -158,6 +189,7 @@ var autoSafeMigrations = []autoSafeMigration{
 	{from: campusServiceContactVersion, to: campusMaterialsVersion, apply: applyCampusMaterialsMigration},
 	{from: campusMaterialsVersion, to: campusServiceOfferPlansVersion, apply: applyCampusServiceOfferPlansMigration},
 	{from: campusServiceOfferPlansVersion, to: campusServiceSecondaryContactVersion, apply: applyCampusServiceSecondaryContactMigration},
+	{from: campusServiceSecondaryContactVersion, to: mentorDirectoryVersion, apply: applyMentorDirectoryMigration},
 }
 
 type queryer interface {
@@ -179,6 +211,7 @@ var requiredColumns = []columnSpec{
 	{"campus_service_leads", "id", "BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY"}, {"campus_service_leads", "service_id", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"campus_service_leads", "student_key", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"campus_service_leads", "contact_type", "VARCHAR(16) NOT NULL DEFAULT ''"}, {"campus_service_leads", "contact_ciphertext", "TEXT NULL"}, {"campus_service_leads", "contact_mask", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"campus_service_leads", "dedupe_key", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"campus_service_leads", "note", "VARCHAR(300) NOT NULL DEFAULT ''"}, {"campus_service_leads", "consent_version", "VARCHAR(32) NOT NULL DEFAULT ''"}, {"campus_service_leads", "consented_at", "DATETIME NOT NULL"}, {"campus_service_leads", "status", "VARCHAR(20) NOT NULL DEFAULT 'new'"}, {"campus_service_leads", "admin_note", "VARCHAR(300) NOT NULL DEFAULT ''"}, {"campus_service_leads", "created_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"}, {"campus_service_leads", "updated_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"}, {"campus_service_leads", "expires_at", "DATETIME NOT NULL"},
 	{"campus_materials", "id", "VARCHAR(64) NOT NULL PRIMARY KEY"}, {"campus_materials", "name", "VARCHAR(120) NOT NULL DEFAULT ''"}, {"campus_materials", "description", "VARCHAR(1000) NOT NULL DEFAULT ''"}, {"campus_materials", "price_cents", "INT NOT NULL DEFAULT 0"}, {"campus_materials", "enabled", "TINYINT(1) NOT NULL DEFAULT 0"}, {"campus_materials", "sort_order", "INT NOT NULL DEFAULT 0"}, {"campus_materials", "created_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"}, {"campus_materials", "updated_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"},
 	{"campus_material_tags", "id", "BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY"}, {"campus_material_tags", "material_id", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"campus_material_tags", "tag_type", "VARCHAR(20) NOT NULL DEFAULT ''"}, {"campus_material_tags", "tag_value", "VARCHAR(64) NOT NULL DEFAULT ''"},
+	{"mentors", "teacher_key", "VARCHAR(64) NOT NULL PRIMARY KEY"}, {"mentors", "site_id", "VARCHAR(20) NOT NULL DEFAULT ''"}, {"mentors", "column_id", "VARCHAR(32) NOT NULL DEFAULT ''"}, {"mentors", "name", "VARCHAR(100) NOT NULL DEFAULT ''"}, {"mentors", "department", "VARCHAR(200) NOT NULL DEFAULT ''"}, {"mentors", "source_department", "VARCHAR(200) NOT NULL DEFAULT ''"}, {"mentors", "career", "VARCHAR(100) NOT NULL DEFAULT ''"}, {"mentors", "post", "VARCHAR(100) NOT NULL DEFAULT ''"}, {"mentors", "mentor_type_raw", "VARCHAR(300) NOT NULL DEFAULT ''"}, {"mentors", "mentor_type", "VARCHAR(100) NOT NULL DEFAULT ''"}, {"mentors", "phone", "VARCHAR(100) NOT NULL DEFAULT ''"}, {"mentors", "email", "VARCHAR(200) NOT NULL DEFAULT ''"}, {"mentors", "postal_code", "VARCHAR(50) NOT NULL DEFAULT ''"}, {"mentors", "work_unit", "VARCHAR(200) NOT NULL DEFAULT ''"}, {"mentors", "address", "VARCHAR(300) NOT NULL DEFAULT ''"}, {"mentors", "homepage", "VARCHAR(500) NOT NULL DEFAULT ''"}, {"mentors", "source_url", "VARCHAR(500) NOT NULL DEFAULT ''"}, {"mentors", "detail_error", "VARCHAR(300) NOT NULL DEFAULT ''"}, {"mentors", "detail_fetched_at", "DATETIME NULL"}, {"mentors", "active", "TINYINT(1) NOT NULL DEFAULT 1"}, {"mentors", "updated_at", "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"},
 	{"user_settings", "student_id", "VARCHAR(50) NOT NULL"}, {"user_settings", "k", "VARCHAR(100) NOT NULL"}, {"user_settings", "v", "TEXT NULL"}, {"user_settings", "updated_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"},
 	{"reminder_tasks", "student_id", "VARCHAR(50) NOT NULL DEFAULT ''"}, {"reminder_tasks", "semester", "VARCHAR(50) NOT NULL DEFAULT ''"}, {"reminder_tasks", "kind", "VARCHAR(20) NOT NULL DEFAULT 'grade'"}, {"reminder_tasks", "course_key", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"reminder_tasks", "course_name", "VARCHAR(200) NOT NULL DEFAULT ''"}, {"reminder_tasks", "teacher_key", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"reminder_tasks", "teacher_snapshot", "VARCHAR(200) NOT NULL DEFAULT ''"}, {"reminder_tasks", "assessment_type", "VARCHAR(20) NOT NULL DEFAULT ''"}, {"reminder_tasks", "stage", "VARCHAR(30) NOT NULL DEFAULT 'scheduled'"}, {"reminder_tasks", "course_end_at", "DATETIME NULL"}, {"reminder_tasks", "exam_wait_started_at", "DATETIME NULL"}, {"reminder_tasks", "grade_wait_started_at", "DATETIME NULL"}, {"reminder_tasks", "exam_at", "DATETIME NULL"}, {"reminder_tasks", "exam_finished_at", "DATETIME NULL"}, {"reminder_tasks", "grade_first_seen_at", "DATETIME NULL"}, {"reminder_tasks", "next_check_at", "DATETIME NULL"}, {"reminder_tasks", "last_check_at", "DATETIME NULL"}, {"reminder_tasks", "sent_at", "DATETIME NULL"}, {"reminder_tasks", "expires_at", "DATETIME NULL"}, {"reminder_tasks", "fail_count", "INT NOT NULL DEFAULT 0"}, {"reminder_tasks", "status", "VARCHAR(20) NOT NULL DEFAULT 'active'"}, {"reminder_tasks", "updated_at", "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"},
 	{"usage_events", "event_key", "VARCHAR(96) NOT NULL"}, {"usage_events", "analytics_id", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"usage_events", "visitor_hash", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"usage_events", "session_id", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"usage_events", "event_name", "VARCHAR(40) NOT NULL DEFAULT ''"}, {"usage_events", "page", "VARCHAR(40) NOT NULL DEFAULT ''"}, {"usage_events", "feature", "VARCHAR(40) NOT NULL DEFAULT ''"}, {"usage_events", "slot_id", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"usage_events", "ad_type", "VARCHAR(24) NOT NULL DEFAULT ''"}, {"usage_events", "visible_ms", "INT NOT NULL DEFAULT 0"}, {"usage_events", "properties_json", "TEXT NULL"}, {"usage_events", "app_version", "VARCHAR(40) NOT NULL DEFAULT ''"}, {"usage_events", "platform", "VARCHAR(24) NOT NULL DEFAULT ''"}, {"usage_events", "client_ts", "DATETIME NULL"}, {"usage_events", "created_at", "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP"},
@@ -203,6 +236,7 @@ var createTables = []string{
 	campusServiceLeadsCreateTable,
 	campusMaterialsCreateTable,
 	campusMaterialTagsCreateTable,
+	mentorsCreateTable,
 	`CREATE TABLE IF NOT EXISTS reminder_tasks (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, student_id VARCHAR(50) NOT NULL DEFAULT '', semester VARCHAR(50) NOT NULL DEFAULT '', kind VARCHAR(20) NOT NULL DEFAULT 'grade', course_key VARCHAR(64) NOT NULL DEFAULT '', course_name VARCHAR(200) NOT NULL DEFAULT '', teacher_key VARCHAR(64) NOT NULL DEFAULT '', teacher_snapshot VARCHAR(200) NOT NULL DEFAULT '', assessment_type VARCHAR(20) NOT NULL DEFAULT '', stage VARCHAR(30) NOT NULL DEFAULT 'scheduled', course_end_at DATETIME NULL, exam_wait_started_at DATETIME NULL, grade_wait_started_at DATETIME NULL, exam_at DATETIME NULL, exam_finished_at DATETIME NULL, grade_first_seen_at DATETIME NULL, next_check_at DATETIME NULL, last_check_at DATETIME NULL, sent_at DATETIME NULL, expires_at DATETIME NULL, fail_count INT NOT NULL DEFAULT 0, status VARCHAR(20) NOT NULL DEFAULT 'active', updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 	`CREATE TABLE IF NOT EXISTS usage_events (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, event_key VARCHAR(96) NOT NULL, analytics_id VARCHAR(64) NOT NULL DEFAULT '', visitor_hash VARCHAR(64) NOT NULL DEFAULT '', session_id VARCHAR(64) NOT NULL DEFAULT '', event_name VARCHAR(40) NOT NULL DEFAULT '', page VARCHAR(40) NOT NULL DEFAULT '', feature VARCHAR(40) NOT NULL DEFAULT '', slot_id VARCHAR(64) NOT NULL DEFAULT '', ad_type VARCHAR(24) NOT NULL DEFAULT '', visible_ms INT NOT NULL DEFAULT 0, properties_json TEXT NULL, app_version VARCHAR(40) NOT NULL DEFAULT '', platform VARCHAR(24) NOT NULL DEFAULT '', client_ts DATETIME NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 	`CREATE TABLE IF NOT EXISTS usage_user_daily (date DATE NOT NULL, analytics_id VARCHAR(64) NOT NULL, open_count INT NOT NULL DEFAULT 0, session_count INT NOT NULL DEFAULT 0, active_seconds INT NOT NULL DEFAULT 0, page_views INT NOT NULL DEFAULT 0, event_count INT NOT NULL DEFAULT 0, feature_actions INT NOT NULL DEFAULT 0, first_seen_at DATETIME NULL, last_seen_at DATETIME NULL, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, PRIMARY KEY(date,analytics_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
@@ -227,6 +261,11 @@ var indexes = []indexSpec{
 	{"campus_material_tags", "uq_campus_material_tag", "material_id,tag_type,tag_value"},
 	{"campus_material_tags", "ix_campus_material_tags_lookup", "tag_type,tag_value"},
 	{"campus_material_tags", "ix_campus_material_tags_material", "material_id"},
+	{"mentors", "ix_mentors_name", "name"},
+	{"mentors", "ix_mentors_department", "department"},
+	{"mentors", "ix_mentors_mentor_type", "mentor_type"},
+	{"mentors", "ix_mentors_career", "career"},
+	{"mentors", "ix_mentors_active", "active"},
 	{"reminder_tasks", "uq_reminder_task", "student_id,semester,kind,course_key,teacher_key"}, {"reminder_tasks", "ix_reminder_due", "kind,status,next_check_at"}, {"reminder_tasks", "ix_reminder_user", "student_id,semester,kind"},
 	{"usage_events", "uq_usage_events_event_key", "event_key"}, {"usage_events", "ix_usage_events_name_time", "event_name,created_at"}, {"usage_events", "ix_usage_events_user_time", "analytics_id,created_at"}, {"usage_events", "ix_usage_events_slot_time", "slot_id,created_at"}, {"usage_events", "ix_usage_events_page_time", "page,created_at"},
 	{"usage_user_daily", "ix_usage_user_daily_date", "date"}, {"usage_slot_user_daily", "ix_usage_slot_daily_date", "date"}, {"usage_slot_user_daily", "ix_usage_slot_daily_slot", "slot_id,date"},
@@ -444,6 +483,21 @@ func applyCampusServiceSecondaryContactMigration(ctx context.Context, conn *sql.
 			if err := ensureColumn(ctx, conn, column); err != nil {
 				return err
 			}
+		}
+	}
+	return nil
+}
+
+func applyMentorDirectoryMigration(ctx context.Context, conn *sql.Conn, logger *slog.Logger) error {
+	if _, err := conn.ExecContext(ctx, mentorsCreateTable); err != nil {
+		return fmt.Errorf("创建导师目录表失败: %w", err)
+	}
+	for _, index := range indexes {
+		if index.table != mentorsTable {
+			continue
+		}
+		if err := ensureIndex(ctx, conn, logger, index); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -827,9 +881,13 @@ func verifySchemaVersion(ctx context.Context, db queryer, version string) error 
 	case campusMaterialsVersion:
 		excludedColumns[campusServicesTable] = map[string]bool{"offer_plans": true}
 	case campusServiceOfferPlansVersion:
+	case campusServiceSecondaryContactVersion:
 	case Version:
 	default:
 		return fmt.Errorf("未知数据库迁移版本 %s", version)
+	}
+	if version != mentorDirectoryVersion {
+		excludedTables[mentorsTable] = true
 	}
 	if version != campusServiceSecondaryContactVersion {
 		if excludedColumns[campusServicesTable] == nil {

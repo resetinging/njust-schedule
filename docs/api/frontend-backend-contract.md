@@ -11,7 +11,7 @@
 | 模块 | 文件 | 导出函数 | 主要接口组 |
 |---|---|---|---|
 | analytics | `utils/api/analytics.js` | `trackEvents` | 使用统计与广告事件 |
-| audit | `utils/api/audit.js` | `searchAuditCourses`, `listAuditOptions`, `listAuditFavorites`, `saveAuditFavorite`, `deleteAuditFavorite` | 蹭课课程与收藏 |
+| audit | `utils/api/audit.js` | `searchAuditCourses`, `listAuditOptions`, `getScheduleLookup`, `listAuditFavorites`, `saveAuditFavorite`, `deleteAuditFavorite` | 蹭课目录、共享教室/教师课表与收藏 |
 | auth | `utils/api/auth.js` | `startSsoQr`, `ssoQrStatus`, `ssoQrImageUrl`, `cancelSsoQr`, `logout`, `loginWebvpn`, `deleteCredential` | 登录、二维码和退出 |
 | campus-materials | `utils/api/campus-materials.js` | `listCampusMaterials`, `getCampusMaterialMeta`, `getCampusMaterial` | 复习资料 |
 | campus-services | `utils/api/campus-services.js` | `listCampusServices`, `getCampusService` | 校园服务 |
@@ -22,6 +22,7 @@
 | gallery | `utils/api/gallery.js` | `baseUrl`, `getGalleryImageUrl`, `getGalleryImages`, `getGalleryImagesFlex`, `getGalleryImageMeta`, `getGalleryImagePart`, `getGalleryImage` | 校园图鉴 |
 | grades | `utils/api/grades.js` | `getGrades`, `refreshGrades`, `getCetScores`, `refreshCet`, `getYjsGrades` | 成绩、四六级和研究生成绩 |
 | library | `utils/api/library.js` | `searchLibraryBooks`, `getLibraryBookItems` | 图书馆库存 |
+| mentors | `utils/api/mentors.js` | `getMentorMeta`, `searchMentors` | 导师与教师目录 |
 | refresh | `utils/api/refresh.js` | `refreshAll` | 全量刷新 |
 | schedule | `utils/api/schedule.js` | `getCourses`, `refreshSchedule` | 课表 |
 | schedule-customization | `utils/api/schedule-customization.js` | `getScheduleCustomizations`, `saveScheduleCustomizations` | 课表本地覆盖 |
@@ -52,6 +53,7 @@
 | POST | `/api/get-webvpn-captcha` | 公开 | 旧客户端 | 兼容登录入口 |
 | POST | `/api/login-webvpn-manual` | 公开 | 旧客户端 | 返回改用一步登录 |
 | POST | `/api/login-webvpn` | 公开 | `api.loginWebvpn` | 智慧理工 SSO 登录 |
+| POST | `/api/resume-session` | 恢复令牌 | `api.autoRelogin` | 用设备恢复令牌复用持久教务 Cookie 建立新会话 |
 | POST | `/api/sso-qr/start` | 公开 | `api.startSsoQr` | 创建扫码会话 |
 | GET | `/api/sso-qr/image` | 公开 | `api.ssoQrImageUrl` | 二维码图片 |
 | GET | `/api/sso-qr/status` | 公开 | `api.ssoQrStatus` | 轮询扫码状态 |
@@ -70,8 +72,35 @@
 ```
 
 成功响应包含 `token`、`student_id`、`student_name`、`semester`、`login_method`、
-`account_type`、`role`、`capabilities`、`credential_saved` 和
-`credential_delete_token`。
+`account_type`、`role`、`capabilities`、`credential_saved`、
+`credential_delete_token`、`session_recovery_token` 和
+`session_recovery_expires_at`。`session_recovery_token` 只在签发时返回一次，小程序本地保存
+原始值，数据库只保存加密后的摘要和到期时间。
+
+设备恢复请求：
+
+```json
+{
+  "student_id": "924100000000",
+  "recovery_token": "opaque-device-token"
+}
+```
+
+恢复成功响应与登录成功响应同构，但不会轮换恢复令牌；恢复令牌无效、教务 Cookie
+过期或会话不可用时返回 401，错误码分别为 `SESSION_RECOVERY_INVALID`、
+`JWC_SESSION_EXPIRED` 或 `SESSION_RECOVERY_UNAVAILABLE`。
+
+退出请求可携带当前学号和恢复令牌：
+
+```json
+{
+  "student_id": "924100000000",
+  "recovery_token": "opaque-device-token"
+}
+```
+
+退出会删除当前 `X-Auth-Token` 会话并撤销该学号的设备恢复令牌，但保留加密密码和
+持久教务 Cookie。管理员删除在线会话时同样撤销恢复令牌，不删除教务 Cookie。
 
 ## 四、状态与设置
 
@@ -87,6 +116,8 @@
 | POST | `/api/clear-data` | 学生会话 | `api.clearData` | 清理个人教务缓存 |
 
 `/api/status` 的 `logged_in` 是布尔值；网络错误或 5xx 不应被前端解释成会话失效。
+当前 `api_version=8`，能力列表包含 `credential_relogin`、`session_recovery`、
+`schedule_lookup` 和 `mentor_directory`。
 
 ## 五、课表、考试与刷新
 
@@ -147,18 +178,33 @@
 
 | HTTP | 路由 | 鉴权 | 前端/调用方 | 说明 |
 |---|---|---|---|---|
-| GET | `/api/free-classrooms` | 学生会话 | `api.getFreeClassrooms` | 共享空教室快照 |
+| GET | `/api/free-classrooms` | 学生会话 | `api.getFreeClassrooms` | 共享空教室快照，支持 `date=YYYY-MM-DD` |
 | GET | `/api/audit-courses` | 学生会话 | `api.searchAuditCourses` | 蹭课目录查询 |
+| GET | `/api/schedule-lookup` | 学生会话 | `api.getScheduleLookup` | 按教室或教师查询共享课程目录生成的整周课表 |
 | GET | `/api/classroom-buildings` | 学生会话 | `api.getClassroomBuildings` | 教室楼栋 |
 | GET | `/api/classroom-schedule` | 学生会话 | `api.getClassroomSchedule` | 教室整周课表 |
 | GET | `/api/library/search` | 学生会话 | `api.searchLibraryBooks` | 图书馆书目检索 |
 | GET | `/api/library/item` | 学生会话 | `api.getLibraryBookItems` | 单本馆藏明细 |
+| GET | `/api/mentors/meta` | 学生会话 | `api.getMentorMeta` | 导师目录学院、职称、类型计数 |
+| GET | `/api/mentors/search` | 学生会话 | `api.searchMentors` | 导师与教师目录分页筛选 |
 | GET | `/api/audit-options` | 学生会话 | `api.listAuditOptions` | 蹭课筛选项 |
 | GET | `/api/audit-favorites` | 学生会话 | `api.listAuditFavorites` | 收藏蹭课 |
 | POST | `/api/audit-favorites` | 学生会话 | `api.saveAuditFavorite` | 保存收藏 |
 | DELETE | `/api/audit-favorites/:favoriteID` | 学生会话 | `api.deleteAuditFavorite` | 删除收藏 |
 
 空教室、蹭课目录和图书馆书目使用服务端共享缓存；图书馆详情按需访问公共 OPAC。
+`/api/free-classrooms` 传入 `date` 时由后端按教学第一周自动换算星期和周次；
+日期早于第一周或超过第 30 周返回 400。旧客户端的 `weekday`、`week` 参数继续兼容。
+`/api/schedule-lookup` 使用 `type=room|teacher`、`value` 和可选 `semester` 查询。
+成功响应包含 `entries`、`count`、`catalog_count`、`updated_at`、`pending` 和
+`stale`；`pending=true` 表示全校课程目录尚未同步，`stale=true` 表示目录超过 36
+小时未更新。查询本身只读取 `audit_courses`，不访问教务。
+
+`/api/mentors/meta` 和 `/api/mentors/search` 只读取 `mentors` 表。搜索支持
+`keyword`、`department`、`mentor_type`、`career`、`career_group`、`mentor_only`、
+`page` 和 `page_size`；`career_group` 取值为 `正高级`、`副高级`、`中级` 或
+`初级及其他`。`mentor_only` 默认开启，传 `0` 可查询全部教师。目录超过 36 小时未更新时
+返回 `stale=true`。小程序刷新只重新查询本服务，不触发教师主页同步。
 
 ## 九、校园服务、复习资料与内容
 
@@ -215,9 +261,11 @@
 | GET | `/api/admin/stats/grades` | 管理页 | 成绩统计 |
 | GET | `/api/admin/requests` | 管理页 | 最近请求明细 |
 | GET | `/api/admin/sessions` | 管理页 | 在线会话 |
-| DELETE | `/api/admin/sessions/:sid` | 管理页 | 删除会话，不删除密码/Cookie |
+| DELETE | `/api/admin/sessions/:sid` | 管理页 | 删除会话和设备恢复令牌，不删除密码/Cookie |
 | GET | `/api/admin/audit-status` | 管理页 | 蹭课目录同步状态 |
 | POST | `/api/admin/audit-sync` | 管理页 | 主动刷新蹭课目录 |
+| GET | `/api/admin/mentors/status` | 管理页 | 导师目录同步状态 |
+| POST | `/api/admin/mentors/sync` | 管理页 | 增量同步；请求体 `{"force":true}` 时强制抓取全部详情 |
 | GET | `/api/admin/general-education-status` | 管理页 | 通识目录同步状态 |
 | POST | `/api/admin/general-education-sync` | 管理页 | 主动刷新通识目录 |
 | GET | `/api/admin/stats/requests` | 管理页 | 请求聚合 |

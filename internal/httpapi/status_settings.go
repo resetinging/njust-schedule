@@ -63,13 +63,13 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	capabilities := map[string]bool{
 		"courses": true, "exams": true, "evaluation": true, "grades": true,
 		"credit": true, "freeclass": true, "gallery": true, "audit": true,
-		"library": true, "services": true, "notice": true, "feedback": true,
+		"library": true, "mentors": true, "services": true, "notice": true, "feedback": true,
 	}
 	if partnerMode {
 		capabilities = map[string]bool{
 			"courses": true, "exams": true, "evaluation": true, "grades": true,
 			"credit": true, "freeclass": true, "gallery": true, "audit": true,
-			"library": true, "services": true, "notice": true, "feedback": true,
+			"library": true, "mentors": true, "services": true, "notice": true, "feedback": true,
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -79,8 +79,8 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 		"partner_mode": partnerMode, "capabilities": capabilities, "auto_login_attempted": false,
 		"auto_login_error": "", "server_time": time.Now().In(beijing).Format("2006-01-02 15:04:05"),
 		"first_week_date": firstWeek, "network": network, "data_refresh": refreshState,
-		"api_version": 5,
-		"features":    []string{"yjs", "freeclass", "font_subset", "refresh_dedupe", "credential_relogin", "prefetch_status", "usage_analytics", "audit_courses", "general_education", "library", "qr_login", "partner_preview", "webgo"},
+		"api_version": 8,
+		"features":    []string{"yjs", "freeclass", "font_subset", "refresh_dedupe", "credential_relogin", "session_recovery", "schedule_lookup", "mentor_directory", "prefetch_status", "usage_analytics", "audit_courses", "general_education", "library", "qr_login", "partner_preview", "webgo"},
 	})
 }
 

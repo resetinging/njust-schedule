@@ -21,6 +21,22 @@ type loginRequest struct {
 	Remember    bool   `json:"remember"`
 }
 
+type resumeSessionRequest struct {
+	StudentID     string `json:"student_id"`
+	RecoveryToken string `json:"recovery_token"`
+}
+
+type sessionIssueOptions struct {
+	newRemoteSession bool
+	credentialSaved  bool
+	issueRecovery    bool
+}
+
+func validRecoveryToken(token string) bool {
+	return len(token) >= 32 && len(token) <= 128 &&
+		!strings.ContainsAny(token, " \t\r\n")
+}
+
 const (
 	qrSessionTTL  = 3 * time.Minute
 	maxQRSessions = 128
@@ -105,7 +121,11 @@ func (s *Server) authenticateOnce(ctx context.Context, sid, password string) (ma
 		}
 	}
 	client.LoginMethod = loginMethod
-	payload, err := s.issueSession(ctx, client, loginMethod != "sso-cached", credentialSaved)
+	payload, err := s.issueSession(ctx, client, sessionIssueOptions{
+		newRemoteSession: loginMethod != "sso-cached",
+		credentialSaved:  credentialSaved,
+		issueRecovery:    true,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +186,7 @@ func cloneLoginPayload(payload map[string]any) map[string]any {
 	return clone
 }
 
-func (s *Server) issueSession(ctx context.Context, client *jwc.Client, newRemoteSession, credentialSaved bool) (map[string]any, error) {
+func (s *Server) issueSession(ctx context.Context, client *jwc.Client, options sessionIssueOptions) (map[string]any, error) {
 	sid := strings.TrimSpace(client.StudentID)
 	if !validStudentID(sid) {
 		return nil, errors.New("登录成功但未识别学号")
@@ -197,13 +217,117 @@ func (s *Server) issueSession(ctx context.Context, client *jwc.Client, newRemote
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{
+	payload := map[string]any{
 		"success": true, "message": "登录成功！欢迎 " + client.StudentName,
 		"student_id": sid, "student_name": client.StudentName, "semester": semester,
 		"login_method": client.LoginMethod, "account_type": client.AccountType,
 		"token": token, "credential_delete_token": s.auth.DeleteToken(sid),
-		"credential_saved": credentialSaved,
-	}, nil
+		"credential_saved": options.credentialSaved,
+	}
+	if options.issueRecovery {
+		recoveryToken, expiresAt, recoveryErr := s.auth.IssueRecoverySession(ctx, sid)
+		if recoveryErr != nil {
+			s.logger.Warn("签发设备恢复令牌失败", "sid_prefix", maskedSID(sid), "error", recoveryErr)
+		} else {
+			payload["session_recovery_token"] = recoveryToken
+			payload["session_recovery_expires_at"] = expiresAt
+		}
+	}
+	return payload, nil
+}
+
+func (s *Server) resumeSession(w http.ResponseWriter, r *http.Request) {
+	var input resumeSessionRequest
+	if err := decodeJSON(r, &input); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	sid := strings.TrimSpace(input.StudentID)
+	recoveryToken := strings.TrimSpace(input.RecoveryToken)
+	if !validStudentID(sid) {
+		writeError(w, http.StatusBadRequest, "学号格式无效")
+		return
+	}
+	if !validRecoveryToken(recoveryToken) {
+		writeError(w, http.StatusBadRequest, "恢复令牌格式无效")
+		return
+	}
+	ipKey := "resume-session-ip:" + s.clientIP(r)
+	sidKey := "resume-session-sid:" + sid
+	if s.rateLimited(ipKey, 30, 10*time.Minute) || s.attemptsExceeded(sidKey, 8, 5*time.Minute) {
+		writeErrorCode(w, http.StatusTooManyRequests, "RATE_LIMITED", "会话恢复过于频繁，请稍后再试", true)
+		return
+	}
+	digest := sha256.Sum256([]byte(recoveryToken))
+	key := "resume-session:" + sid + ":" + fmt.Sprintf("%x", digest[:])
+	payload, err, owner := s.coalesceLogin(r.Context(), key, func(runCtx context.Context) (map[string]any, error) {
+		return s.resumeSessionOnce(runCtx, sid, recoveryToken)
+	})
+	if err != nil {
+		if typed, ok := err.(*httpError); ok {
+			if owner {
+				s.recordFailedAttempt(sidKey)
+			}
+			code := typed.Code
+			if code == "" {
+				code = defaultErrorCode(typed.Status)
+			}
+			writeErrorCode(w, typed.Status, code, typed.Message, false)
+			return
+		}
+		if owner {
+			s.logger.Warn("设备恢复登录失败", "sid_prefix", maskedSID(sid), "error", err)
+		}
+		s.writeJWCError(w, r, err, "会话恢复失败")
+		return
+	}
+	s.clearAttempts(sidKey)
+	writeJSON(w, http.StatusOK, payload)
+}
+
+func (s *Server) resumeSessionOnce(ctx context.Context, sid, recoveryToken string) (map[string]any, error) {
+	if !s.auth.VerifyRecoverySession(ctx, sid, recoveryToken) {
+		return nil, &httpError{
+			Status:  http.StatusUnauthorized,
+			Code:    "SESSION_RECOVERY_INVALID",
+			Message: "设备恢复凭证无效或已过期，请重新登录",
+		}
+	}
+	record, ok := s.auth.PersistentSession(ctx, sid)
+	if !ok {
+		return nil, &httpError{
+			Status:  http.StatusUnauthorized,
+			Code:    "SESSION_RECOVERY_UNAVAILABLE",
+			Message: "教务会话已过期，请重新登录",
+		}
+	}
+	client := jwc.New(record.Cookies)
+	client.SetCaptchaSolver(s.captcha)
+	client.SetTimeout(s.cfg.JWCRequestTimeout)
+	owned := true
+	defer func() {
+		if owned {
+			client.CloseIdleConnections()
+		}
+	}()
+	if err := s.withJWC(ctx, func() error { return client.Resume(ctx, sid) }); err != nil {
+		return nil, err
+	}
+	if client.StudentName == "" {
+		if name, err := s.store.UserSetting(ctx, sid, "name"); err == nil {
+			client.StudentName = strings.TrimSpace(name)
+		}
+	}
+	payload, err := s.issueSession(ctx, client, sessionIssueOptions{
+		newRemoteSession: false,
+		credentialSaved:  false,
+		issueRecovery:    false,
+	})
+	if err != nil {
+		return nil, err
+	}
+	owned = false
+	return payload, nil
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
@@ -501,7 +625,11 @@ func (s *Server) qrStatus(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_, credentialSaved := s.auth.Credential(r.Context(), item.client.StudentID)
-		payload, err := s.issueSession(r.Context(), item.client, true, credentialSaved)
+		payload, err := s.issueSession(r.Context(), item.client, sessionIssueOptions{
+			newRemoteSession: true,
+			credentialSaved:  credentialSaved,
+			issueRecovery:    true,
+		})
 		if err != nil {
 			s.deleteQR(qid)
 			item.client.CloseIdleConnections()
@@ -543,8 +671,36 @@ func (s *Server) qrCancel(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		StudentID     string `json:"student_id"`
+		RecoveryToken string `json:"recovery_token"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	token := strings.TrimSpace(r.Header.Get(tokenHeader))
 	sess, ok := s.sessions.Get(r.Context(), token)
+	sid := ""
+	if ok {
+		sid = sess.StudentID
+	} else {
+		bodySID := strings.TrimSpace(body.StudentID)
+		recoveryToken := strings.TrimSpace(body.RecoveryToken)
+		if validStudentID(bodySID) && validRecoveryToken(recoveryToken) &&
+			!s.rateLimited("logout-recovery:"+s.clientIP(r), 30, 10*time.Minute) &&
+			s.auth.VerifyRecoverySession(r.Context(), bodySID, recoveryToken) {
+			sid = bodySID
+		}
+	}
+	recoveryRevoked := false
+	if sid != "" {
+		if err := s.auth.DropRecoverySession(r.Context(), sid); err != nil {
+			s.logger.Warn("退出登录时撤销设备恢复令牌失败", "sid_prefix", maskedSID(sid), "error", err)
+		} else {
+			recoveryRevoked = true
+		}
+	}
 	if err := s.sessions.Delete(r.Context(), token); err != nil {
 		s.logger.Error("退出登录时删除会话失败", "error", err)
 		writeError(w, http.StatusServiceUnavailable, "退出登录失败，请稍后重试")
@@ -552,7 +708,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true, "message": "已退出登录", "credential_deleted": false,
-		"credential_retained": ok && sess.StudentID != "",
+		"credential_retained": ok && sess.StudentID != "", "recovery_revoked": recoveryRevoked,
 	})
 }
 
@@ -576,6 +732,7 @@ func (s *Server) deleteCredential(w http.ResponseWriter, r *http.Request) {
 
 type httpError struct {
 	Status  int
+	Code    string
 	Message string
 }
 
