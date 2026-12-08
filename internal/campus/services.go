@@ -11,10 +11,11 @@ import (
 )
 
 const (
-	CategoryOperator  = "operator"
-	CategoryMaterials = "materials"
-	CategoryGraduate  = "graduate"
-	CategoryExam      = "exam"
+	CategoryOperator     = "operator"
+	CategoryMaterials    = "materials"
+	CategoryGraduate     = "graduate"
+	CategoryExam         = "exam"
+	CategoryConsultation = "consultation"
 
 	CampusAll      = "all"
 	CampusNanjing  = "nanjing"
@@ -330,6 +331,12 @@ func ValidCategory(value string) bool {
 	default:
 		return false
 	}
+}
+
+// ValidPublicCategory also accepts the read-only query group used to combine
+// graduate and exam services in one list. It is not a stored category.
+func ValidPublicCategory(value string) bool {
+	return value == CategoryConsultation || ValidCategory(value)
 }
 
 func ValidCampusScope(value string) bool {

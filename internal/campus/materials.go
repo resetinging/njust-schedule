@@ -19,14 +19,16 @@ const (
 var materialTagPattern = regexp.MustCompile(`^[^<>]{1,40}$`)
 
 type Material struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Description string   `json:"description"`
-	PriceCents  int      `json:"price_cents"`
-	Enabled     bool     `json:"enabled"`
-	SortOrder   int      `json:"sort_order"`
-	CollegeTags []string `json:"college_tags"`
-	MajorTags   []string `json:"major_tags"`
+	ID                 string   `json:"id"`
+	Name               string   `json:"name"`
+	Description        string   `json:"description"`
+	PriceCents         int      `json:"price_cents"`
+	OriginalPriceCents int      `json:"original_price_cents"`
+	DiscountPriceCents int      `json:"discount_price_cents"`
+	Enabled            bool     `json:"enabled"`
+	SortOrder          int      `json:"sort_order"`
+	CollegeTags        []string `json:"college_tags"`
+	MajorTags          []string `json:"major_tags"`
 }
 
 type MaterialTagCount struct {
@@ -46,6 +48,18 @@ func NormalizeMaterial(material *Material) {
 	material.Description = strings.TrimSpace(material.Description)
 	material.CollegeTags = normalizeMaterialTags(material.CollegeTags)
 	material.MajorTags = normalizeMaterialTags(material.MajorTags)
+	if material.OriginalPriceCents == 0 && material.DiscountPriceCents == 0 {
+		material.OriginalPriceCents = material.PriceCents
+		material.DiscountPriceCents = material.PriceCents
+	}
+	if material.DiscountPriceCents == 0 && material.OriginalPriceCents > 0 {
+		material.DiscountPriceCents = material.OriginalPriceCents
+	}
+	if material.DiscountPriceCents > 0 {
+		material.PriceCents = material.DiscountPriceCents
+	} else {
+		material.PriceCents = material.OriginalPriceCents
+	}
 }
 
 func ValidateMaterial(material Material) error {
@@ -60,6 +74,16 @@ func ValidateMaterial(material Material) error {
 	}
 	if material.PriceCents < 0 || material.PriceCents > MaxMaterialPriceCents {
 		return errors.New("资料价格无效")
+	}
+	if material.OriginalPriceCents < 0 || material.OriginalPriceCents > MaxMaterialPriceCents ||
+		material.DiscountPriceCents < 0 || material.DiscountPriceCents > MaxMaterialPriceCents {
+		return errors.New("资料原价或折扣价无效")
+	}
+	if material.OriginalPriceCents == 0 && material.DiscountPriceCents > 0 {
+		return errors.New("设置折扣价时必须填写原价")
+	}
+	if material.OriginalPriceCents > 0 && material.DiscountPriceCents > material.OriginalPriceCents {
+		return errors.New("折扣价不能高于原价")
 	}
 	if material.SortOrder < -10000 || material.SortOrder > 10000 {
 		return errors.New("资料排序值无效")

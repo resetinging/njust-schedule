@@ -24,6 +24,18 @@ func validService() Service {
 	}
 }
 
+func TestValidPublicCategory(t *testing.T) {
+	if !ValidPublicCategory(CategoryConsultation) {
+		t.Fatal("consultation query group should be valid")
+	}
+	if !ValidPublicCategory(CategoryExam) || !ValidPublicCategory(CategoryGraduate) {
+		t.Fatal("stored consultation categories should remain valid")
+	}
+	if ValidCategory(CategoryConsultation) {
+		t.Fatal("consultation query group must not become a stored category")
+	}
+}
+
 func TestValidateService(t *testing.T) {
 	item := validService()
 	item.Details = "第一段\n第二段"

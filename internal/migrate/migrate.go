@@ -20,13 +20,16 @@ const (
 	campusServiceOfferPlansVersion       = "1005_campus_service_offer_plans"
 	campusServiceSecondaryContactVersion = "1006_campus_service_secondary_contact"
 	mentorDirectoryVersion               = "1007_mentor_directory"
-	Version                              = mentorDirectoryVersion
+	splashAdVersion                      = "1008_splash_ad"
+	materialDiscountVersion              = "1009_material_discount_prices"
+	Version                              = materialDiscountVersion
 	generalEducationTable                = "general_education_syllabi"
 	campusServicesTable                  = "campus_services"
 	campusServiceLeadsTable              = "campus_service_leads"
 	campusMaterialsTable                 = "campus_materials"
 	campusMaterialTagsTable              = "campus_material_tags"
 	mentorsTable                         = "mentors"
+	splashAdTable                        = "app_splash_ad"
 )
 
 const lockName = "njust_schedule_schema_migration"
@@ -85,6 +88,8 @@ const campusMaterialsCreateTable = `CREATE TABLE IF NOT EXISTS campus_materials 
 	name VARCHAR(120) NOT NULL DEFAULT '',
 	description VARCHAR(1000) NOT NULL DEFAULT '',
 	price_cents INT NOT NULL DEFAULT 0,
+	original_price_cents INT NOT NULL DEFAULT 0,
+	discount_price_cents INT NOT NULL DEFAULT 0,
 	enabled TINYINT(1) NOT NULL DEFAULT 0,
 	sort_order INT NOT NULL DEFAULT 0,
 	created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -129,6 +134,18 @@ const mentorsCreateTable = `CREATE TABLE IF NOT EXISTS mentors (
 	KEY ix_mentors_mentor_type (mentor_type),
 	KEY ix_mentors_career (career),
 	KEY ix_mentors_active (active)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`
+
+const splashAdCreateTable = `CREATE TABLE IF NOT EXISTS app_splash_ad (
+	id TINYINT NOT NULL PRIMARY KEY,
+	enabled TINYINT(1) NOT NULL DEFAULT 0,
+	image_mime VARCHAR(32) NOT NULL DEFAULT '',
+	image_data LONGBLOB NULL,
+	button_text VARCHAR(40) NOT NULL DEFAULT '进入首页看看',
+	button_target VARCHAR(20) NOT NULL DEFAULT 'schedule',
+	duration_seconds INT NOT NULL DEFAULT 5,
+	image_updated_at DATETIME NULL,
+	updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`
 
 var campusMaterialSeed = []struct {
@@ -190,6 +207,8 @@ var autoSafeMigrations = []autoSafeMigration{
 	{from: campusMaterialsVersion, to: campusServiceOfferPlansVersion, apply: applyCampusServiceOfferPlansMigration},
 	{from: campusServiceOfferPlansVersion, to: campusServiceSecondaryContactVersion, apply: applyCampusServiceSecondaryContactMigration},
 	{from: campusServiceSecondaryContactVersion, to: mentorDirectoryVersion, apply: applyMentorDirectoryMigration},
+	{from: mentorDirectoryVersion, to: splashAdVersion, apply: applySplashAdMigration},
+	{from: splashAdVersion, to: materialDiscountVersion, apply: applyMaterialDiscountMigration},
 }
 
 type queryer interface {
@@ -209,9 +228,10 @@ var requiredColumns = []columnSpec{
 	{"general_education_syllabi", "semester", "VARCHAR(50) NOT NULL DEFAULT ''"}, {"general_education_syllabi", "course_code", "VARCHAR(50) NOT NULL DEFAULT ''"}, {"general_education_syllabi", "course_name", "VARCHAR(200) NOT NULL DEFAULT ''"}, {"general_education_syllabi", "department", "VARCHAR(200) NOT NULL DEFAULT ''"}, {"general_education_syllabi", "credit", "VARCHAR(20) NOT NULL DEFAULT ''"}, {"general_education_syllabi", "hours", "VARCHAR(20) NOT NULL DEFAULT ''"}, {"general_education_syllabi", "assessment", "VARCHAR(50) NOT NULL DEFAULT ''"}, {"general_education_syllabi", "attribute", "VARCHAR(50) NOT NULL DEFAULT ''"}, {"general_education_syllabi", "syllabus_id", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"general_education_syllabi", "has_syllabus", "TINYINT(1) NOT NULL DEFAULT 0"}, {"general_education_syllabi", "detail_json", "MEDIUMTEXT NULL"}, {"general_education_syllabi", "detail_fetched_at", "DATETIME NULL"}, {"general_education_syllabi", "updated_at", "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"},
 	{"campus_services", "id", "VARCHAR(64) NOT NULL PRIMARY KEY"}, {"campus_services", "category", "VARCHAR(24) NOT NULL DEFAULT ''"}, {"campus_services", "provider_name", "VARCHAR(100) NOT NULL DEFAULT ''"}, {"campus_services", "title", "VARCHAR(120) NOT NULL DEFAULT ''"}, {"campus_services", "summary", "VARCHAR(300) NOT NULL DEFAULT ''"}, {"campus_services", "details", "TEXT NULL"}, {"campus_services", "audience", "VARCHAR(120) NOT NULL DEFAULT ''"}, {"campus_services", "price_label", "VARCHAR(100) NOT NULL DEFAULT ''"}, {"campus_services", "campus_scope", "VARCHAR(20) NOT NULL DEFAULT 'all'"}, {"campus_services", "qualification_note", "VARCHAR(200) NOT NULL DEFAULT ''"}, {"campus_services", "contact_type", "VARCHAR(16) NOT NULL DEFAULT ''"}, {"campus_services", "contact_value", "VARCHAR(120) NOT NULL DEFAULT ''"}, {"campus_services", "contact_note", "VARCHAR(100) NOT NULL DEFAULT ''"}, {"campus_services", "secondary_contact_type", "VARCHAR(16) NOT NULL DEFAULT ''"}, {"campus_services", "secondary_contact_value", "VARCHAR(120) NOT NULL DEFAULT ''"}, {"campus_services", "offer_plans", "MEDIUMTEXT NULL"}, {"campus_services", "sponsored", "TINYINT(1) NOT NULL DEFAULT 1"}, {"campus_services", "verified", "TINYINT(1) NOT NULL DEFAULT 0"}, {"campus_services", "enabled", "TINYINT(1) NOT NULL DEFAULT 0"}, {"campus_services", "priority", "INT NOT NULL DEFAULT 0"}, {"campus_services", "start_at", "DATE NOT NULL"}, {"campus_services", "end_at", "DATE NULL"}, {"campus_services", "created_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"}, {"campus_services", "updated_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"},
 	{"campus_service_leads", "id", "BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY"}, {"campus_service_leads", "service_id", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"campus_service_leads", "student_key", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"campus_service_leads", "contact_type", "VARCHAR(16) NOT NULL DEFAULT ''"}, {"campus_service_leads", "contact_ciphertext", "TEXT NULL"}, {"campus_service_leads", "contact_mask", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"campus_service_leads", "dedupe_key", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"campus_service_leads", "note", "VARCHAR(300) NOT NULL DEFAULT ''"}, {"campus_service_leads", "consent_version", "VARCHAR(32) NOT NULL DEFAULT ''"}, {"campus_service_leads", "consented_at", "DATETIME NOT NULL"}, {"campus_service_leads", "status", "VARCHAR(20) NOT NULL DEFAULT 'new'"}, {"campus_service_leads", "admin_note", "VARCHAR(300) NOT NULL DEFAULT ''"}, {"campus_service_leads", "created_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"}, {"campus_service_leads", "updated_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"}, {"campus_service_leads", "expires_at", "DATETIME NOT NULL"},
-	{"campus_materials", "id", "VARCHAR(64) NOT NULL PRIMARY KEY"}, {"campus_materials", "name", "VARCHAR(120) NOT NULL DEFAULT ''"}, {"campus_materials", "description", "VARCHAR(1000) NOT NULL DEFAULT ''"}, {"campus_materials", "price_cents", "INT NOT NULL DEFAULT 0"}, {"campus_materials", "enabled", "TINYINT(1) NOT NULL DEFAULT 0"}, {"campus_materials", "sort_order", "INT NOT NULL DEFAULT 0"}, {"campus_materials", "created_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"}, {"campus_materials", "updated_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"},
+	{"campus_materials", "id", "VARCHAR(64) NOT NULL PRIMARY KEY"}, {"campus_materials", "name", "VARCHAR(120) NOT NULL DEFAULT ''"}, {"campus_materials", "description", "VARCHAR(1000) NOT NULL DEFAULT ''"}, {"campus_materials", "price_cents", "INT NOT NULL DEFAULT 0"}, {"campus_materials", "original_price_cents", "INT NOT NULL DEFAULT 0"}, {"campus_materials", "discount_price_cents", "INT NOT NULL DEFAULT 0"}, {"campus_materials", "enabled", "TINYINT(1) NOT NULL DEFAULT 0"}, {"campus_materials", "sort_order", "INT NOT NULL DEFAULT 0"}, {"campus_materials", "created_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"}, {"campus_materials", "updated_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"},
 	{"campus_material_tags", "id", "BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY"}, {"campus_material_tags", "material_id", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"campus_material_tags", "tag_type", "VARCHAR(20) NOT NULL DEFAULT ''"}, {"campus_material_tags", "tag_value", "VARCHAR(64) NOT NULL DEFAULT ''"},
 	{"mentors", "teacher_key", "VARCHAR(64) NOT NULL PRIMARY KEY"}, {"mentors", "site_id", "VARCHAR(20) NOT NULL DEFAULT ''"}, {"mentors", "column_id", "VARCHAR(32) NOT NULL DEFAULT ''"}, {"mentors", "name", "VARCHAR(100) NOT NULL DEFAULT ''"}, {"mentors", "department", "VARCHAR(200) NOT NULL DEFAULT ''"}, {"mentors", "source_department", "VARCHAR(200) NOT NULL DEFAULT ''"}, {"mentors", "career", "VARCHAR(100) NOT NULL DEFAULT ''"}, {"mentors", "post", "VARCHAR(100) NOT NULL DEFAULT ''"}, {"mentors", "mentor_type_raw", "VARCHAR(300) NOT NULL DEFAULT ''"}, {"mentors", "mentor_type", "VARCHAR(100) NOT NULL DEFAULT ''"}, {"mentors", "phone", "VARCHAR(100) NOT NULL DEFAULT ''"}, {"mentors", "email", "VARCHAR(200) NOT NULL DEFAULT ''"}, {"mentors", "postal_code", "VARCHAR(50) NOT NULL DEFAULT ''"}, {"mentors", "work_unit", "VARCHAR(200) NOT NULL DEFAULT ''"}, {"mentors", "address", "VARCHAR(300) NOT NULL DEFAULT ''"}, {"mentors", "homepage", "VARCHAR(500) NOT NULL DEFAULT ''"}, {"mentors", "source_url", "VARCHAR(500) NOT NULL DEFAULT ''"}, {"mentors", "detail_error", "VARCHAR(300) NOT NULL DEFAULT ''"}, {"mentors", "detail_fetched_at", "DATETIME NULL"}, {"mentors", "active", "TINYINT(1) NOT NULL DEFAULT 1"}, {"mentors", "updated_at", "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"},
+	{"app_splash_ad", "id", "TINYINT NOT NULL PRIMARY KEY"}, {"app_splash_ad", "enabled", "TINYINT(1) NOT NULL DEFAULT 0"}, {"app_splash_ad", "image_mime", "VARCHAR(32) NOT NULL DEFAULT ''"}, {"app_splash_ad", "image_data", "LONGBLOB NULL"}, {"app_splash_ad", "button_text", "VARCHAR(40) NOT NULL DEFAULT '进入首页看看'"}, {"app_splash_ad", "button_target", "VARCHAR(20) NOT NULL DEFAULT 'schedule'"}, {"app_splash_ad", "duration_seconds", "INT NOT NULL DEFAULT 5"}, {"app_splash_ad", "image_updated_at", "DATETIME NULL"}, {"app_splash_ad", "updated_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"},
 	{"user_settings", "student_id", "VARCHAR(50) NOT NULL"}, {"user_settings", "k", "VARCHAR(100) NOT NULL"}, {"user_settings", "v", "TEXT NULL"}, {"user_settings", "updated_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"},
 	{"reminder_tasks", "student_id", "VARCHAR(50) NOT NULL DEFAULT ''"}, {"reminder_tasks", "semester", "VARCHAR(50) NOT NULL DEFAULT ''"}, {"reminder_tasks", "kind", "VARCHAR(20) NOT NULL DEFAULT 'grade'"}, {"reminder_tasks", "course_key", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"reminder_tasks", "course_name", "VARCHAR(200) NOT NULL DEFAULT ''"}, {"reminder_tasks", "teacher_key", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"reminder_tasks", "teacher_snapshot", "VARCHAR(200) NOT NULL DEFAULT ''"}, {"reminder_tasks", "assessment_type", "VARCHAR(20) NOT NULL DEFAULT ''"}, {"reminder_tasks", "stage", "VARCHAR(30) NOT NULL DEFAULT 'scheduled'"}, {"reminder_tasks", "course_end_at", "DATETIME NULL"}, {"reminder_tasks", "exam_wait_started_at", "DATETIME NULL"}, {"reminder_tasks", "grade_wait_started_at", "DATETIME NULL"}, {"reminder_tasks", "exam_at", "DATETIME NULL"}, {"reminder_tasks", "exam_finished_at", "DATETIME NULL"}, {"reminder_tasks", "grade_first_seen_at", "DATETIME NULL"}, {"reminder_tasks", "next_check_at", "DATETIME NULL"}, {"reminder_tasks", "last_check_at", "DATETIME NULL"}, {"reminder_tasks", "sent_at", "DATETIME NULL"}, {"reminder_tasks", "expires_at", "DATETIME NULL"}, {"reminder_tasks", "fail_count", "INT NOT NULL DEFAULT 0"}, {"reminder_tasks", "status", "VARCHAR(20) NOT NULL DEFAULT 'active'"}, {"reminder_tasks", "updated_at", "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"},
 	{"usage_events", "event_key", "VARCHAR(96) NOT NULL"}, {"usage_events", "analytics_id", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"usage_events", "visitor_hash", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"usage_events", "session_id", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"usage_events", "event_name", "VARCHAR(40) NOT NULL DEFAULT ''"}, {"usage_events", "page", "VARCHAR(40) NOT NULL DEFAULT ''"}, {"usage_events", "feature", "VARCHAR(40) NOT NULL DEFAULT ''"}, {"usage_events", "slot_id", "VARCHAR(64) NOT NULL DEFAULT ''"}, {"usage_events", "ad_type", "VARCHAR(24) NOT NULL DEFAULT ''"}, {"usage_events", "visible_ms", "INT NOT NULL DEFAULT 0"}, {"usage_events", "properties_json", "TEXT NULL"}, {"usage_events", "app_version", "VARCHAR(40) NOT NULL DEFAULT ''"}, {"usage_events", "platform", "VARCHAR(24) NOT NULL DEFAULT ''"}, {"usage_events", "client_ts", "DATETIME NULL"}, {"usage_events", "created_at", "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP"},
@@ -237,6 +257,7 @@ var createTables = []string{
 	campusMaterialsCreateTable,
 	campusMaterialTagsCreateTable,
 	mentorsCreateTable,
+	splashAdCreateTable,
 	`CREATE TABLE IF NOT EXISTS reminder_tasks (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, student_id VARCHAR(50) NOT NULL DEFAULT '', semester VARCHAR(50) NOT NULL DEFAULT '', kind VARCHAR(20) NOT NULL DEFAULT 'grade', course_key VARCHAR(64) NOT NULL DEFAULT '', course_name VARCHAR(200) NOT NULL DEFAULT '', teacher_key VARCHAR(64) NOT NULL DEFAULT '', teacher_snapshot VARCHAR(200) NOT NULL DEFAULT '', assessment_type VARCHAR(20) NOT NULL DEFAULT '', stage VARCHAR(30) NOT NULL DEFAULT 'scheduled', course_end_at DATETIME NULL, exam_wait_started_at DATETIME NULL, grade_wait_started_at DATETIME NULL, exam_at DATETIME NULL, exam_finished_at DATETIME NULL, grade_first_seen_at DATETIME NULL, next_check_at DATETIME NULL, last_check_at DATETIME NULL, sent_at DATETIME NULL, expires_at DATETIME NULL, fail_count INT NOT NULL DEFAULT 0, status VARCHAR(20) NOT NULL DEFAULT 'active', updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 	`CREATE TABLE IF NOT EXISTS usage_events (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, event_key VARCHAR(96) NOT NULL, analytics_id VARCHAR(64) NOT NULL DEFAULT '', visitor_hash VARCHAR(64) NOT NULL DEFAULT '', session_id VARCHAR(64) NOT NULL DEFAULT '', event_name VARCHAR(40) NOT NULL DEFAULT '', page VARCHAR(40) NOT NULL DEFAULT '', feature VARCHAR(40) NOT NULL DEFAULT '', slot_id VARCHAR(64) NOT NULL DEFAULT '', ad_type VARCHAR(24) NOT NULL DEFAULT '', visible_ms INT NOT NULL DEFAULT 0, properties_json TEXT NULL, app_version VARCHAR(40) NOT NULL DEFAULT '', platform VARCHAR(24) NOT NULL DEFAULT '', client_ts DATETIME NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 	`CREATE TABLE IF NOT EXISTS usage_user_daily (date DATE NOT NULL, analytics_id VARCHAR(64) NOT NULL, open_count INT NOT NULL DEFAULT 0, session_count INT NOT NULL DEFAULT 0, active_seconds INT NOT NULL DEFAULT 0, page_views INT NOT NULL DEFAULT 0, event_count INT NOT NULL DEFAULT 0, feature_actions INT NOT NULL DEFAULT 0, first_seen_at DATETIME NULL, last_seen_at DATETIME NULL, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, PRIMARY KEY(date,analytics_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
@@ -503,6 +524,43 @@ func applyMentorDirectoryMigration(ctx context.Context, conn *sql.Conn, logger *
 	return nil
 }
 
+func applySplashAdMigration(ctx context.Context, conn *sql.Conn, logger *slog.Logger) error {
+	if _, err := conn.ExecContext(ctx, splashAdCreateTable); err != nil {
+		return fmt.Errorf("创建开屏广告表失败: %w", err)
+	}
+	if _, err := conn.ExecContext(ctx, `INSERT IGNORE INTO app_splash_ad
+		(id,enabled,button_text,button_target,duration_seconds)
+		VALUES (1,0,'进入首页看看','schedule',5)`); err != nil {
+		return fmt.Errorf("初始化开屏广告配置失败: %w", err)
+	}
+	return nil
+}
+
+func applyMaterialDiscountMigration(ctx context.Context, conn *sql.Conn, logger *slog.Logger) error {
+	for _, column := range requiredColumns {
+		if column.table != campusMaterialsTable {
+			continue
+		}
+		switch column.name {
+		case "original_price_cents", "discount_price_cents":
+			if err := ensureColumn(ctx, conn, column); err != nil {
+				return err
+			}
+		}
+	}
+	if _, err := conn.ExecContext(ctx, `UPDATE campus_materials
+		SET original_price_cents=price_cents
+		WHERE original_price_cents<=0 AND price_cents>0`); err != nil {
+		return fmt.Errorf("回填复习资料原价失败: %w", err)
+	}
+	if _, err := conn.ExecContext(ctx, `UPDATE campus_materials
+		SET discount_price_cents=price_cents
+		WHERE discount_price_cents<=0 AND price_cents>0`); err != nil {
+		return fmt.Errorf("回填复习资料折扣价失败: %w", err)
+	}
+	return nil
+}
+
 func applyCampusMaterialsMigration(ctx context.Context, conn *sql.Conn, logger *slog.Logger) error {
 	for _, statement := range []string{campusMaterialsCreateTable, campusMaterialTagsCreateTable} {
 		if _, err := conn.ExecContext(ctx, statement); err != nil {
@@ -694,6 +752,8 @@ func RunWithProgress(
 		`INSERT INTO settings(k,v) SELECT CONCAT(student_id,':',k),v FROM user_settings WHERE student_id NOT REGEXP '^[0-9]{8,20}$' ON DUPLICATE KEY UPDATE v=VALUES(v)`,
 		`DELETE FROM user_settings WHERE student_id NOT REGEXP '^[0-9]{8,20}$'`,
 		`UPDATE audit_courses SET classroom=teacher,teacher='' WHERE classroom='' AND teacher REGEXP '^(设传外教|设传教室|设传实验)[[:space:]]*[0-9]+$'`,
+		`UPDATE campus_materials SET original_price_cents=price_cents WHERE original_price_cents<=0 AND price_cents>0`,
+		`UPDATE campus_materials SET discount_price_cents=price_cents WHERE discount_price_cents<=0 AND price_cents>0`,
 	}
 	for _, statement := range dataStatements {
 		if _, err = conn.ExecContext(ctx, statement); err != nil {
@@ -882,19 +942,34 @@ func verifySchemaVersion(ctx context.Context, db queryer, version string) error 
 		excludedColumns[campusServicesTable] = map[string]bool{"offer_plans": true}
 	case campusServiceOfferPlansVersion:
 	case campusServiceSecondaryContactVersion:
+	case mentorDirectoryVersion:
+	case splashAdVersion:
 	case Version:
 	default:
 		return fmt.Errorf("未知数据库迁移版本 %s", version)
 	}
-	if version != mentorDirectoryVersion {
+	if version != mentorDirectoryVersion && version != splashAdVersion && version != materialDiscountVersion {
 		excludedTables[mentorsTable] = true
 	}
-	if version != campusServiceSecondaryContactVersion {
+	if version != splashAdVersion && version != materialDiscountVersion {
+		excludedTables[splashAdTable] = true
+	}
+	if version != campusServiceSecondaryContactVersion &&
+		version != mentorDirectoryVersion &&
+		version != splashAdVersion &&
+		version != materialDiscountVersion {
 		if excludedColumns[campusServicesTable] == nil {
 			excludedColumns[campusServicesTable] = map[string]bool{}
 		}
 		excludedColumns[campusServicesTable]["secondary_contact_type"] = true
 		excludedColumns[campusServicesTable]["secondary_contact_value"] = true
+	}
+	if version != materialDiscountVersion {
+		if excludedColumns[campusMaterialsTable] == nil {
+			excludedColumns[campusMaterialsTable] = map[string]bool{}
+		}
+		excludedColumns[campusMaterialsTable]["original_price_cents"] = true
+		excludedColumns[campusMaterialsTable]["discount_price_cents"] = true
 	}
 
 	rows, err := db.QueryContext(ctx, `SELECT TABLE_NAME,COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()`)

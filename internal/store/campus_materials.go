@@ -56,7 +56,8 @@ func (s *Store) SearchCampusMaterials(ctx context.Context, query CampusMaterialQ
 		return nil, 0, err
 	}
 	queryArgs := append(append([]any(nil), args...), query.Limit, query.Offset)
-	rows, err := s.db.QueryContext(ctx, `SELECT id,name,COALESCE(description,''),price_cents,enabled,sort_order
+	rows, err := s.db.QueryContext(ctx, `SELECT id,name,COALESCE(description,''),price_cents,
+		original_price_cents,discount_price_cents,enabled,sort_order
 		FROM campus_materials WHERE `+condition+`
 		ORDER BY sort_order DESC,updated_at DESC,id LIMIT ? OFFSET ?`, queryArgs...)
 	if err != nil {
@@ -66,7 +67,8 @@ func (s *Store) SearchCampusMaterials(ctx context.Context, query CampusMaterialQ
 	materials := make([]campus.Material, 0, min(query.Limit, total))
 	for rows.Next() {
 		var item campus.Material
-		if err = rows.Scan(&item.ID, &item.Name, &item.Description, &item.PriceCents, &item.Enabled, &item.SortOrder); err != nil {
+		if err = rows.Scan(&item.ID, &item.Name, &item.Description, &item.PriceCents,
+			&item.OriginalPriceCents, &item.DiscountPriceCents, &item.Enabled, &item.SortOrder); err != nil {
 			return nil, 0, err
 		}
 		materials = append(materials, item)
@@ -88,7 +90,8 @@ func tagExistsSQL(tagType string, count int) string {
 }
 
 func (s *Store) AdminCampusMaterials(ctx context.Context) ([]campus.Material, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id,name,COALESCE(description,''),price_cents,enabled,sort_order
+	rows, err := s.db.QueryContext(ctx, `SELECT id,name,COALESCE(description,''),price_cents,
+		original_price_cents,discount_price_cents,enabled,sort_order
 		FROM campus_materials ORDER BY sort_order DESC,updated_at DESC,id`)
 	if err != nil {
 		return nil, err
@@ -97,7 +100,8 @@ func (s *Store) AdminCampusMaterials(ctx context.Context) ([]campus.Material, er
 	materials := []campus.Material{}
 	for rows.Next() {
 		var item campus.Material
-		if err = rows.Scan(&item.ID, &item.Name, &item.Description, &item.PriceCents, &item.Enabled, &item.SortOrder); err != nil {
+		if err = rows.Scan(&item.ID, &item.Name, &item.Description, &item.PriceCents,
+			&item.OriginalPriceCents, &item.DiscountPriceCents, &item.Enabled, &item.SortOrder); err != nil {
 			return nil, err
 		}
 		materials = append(materials, item)
@@ -113,9 +117,11 @@ func (s *Store) AdminCampusMaterials(ctx context.Context) ([]campus.Material, er
 
 func (s *Store) CampusMaterial(ctx context.Context, id string) (campus.Material, error) {
 	var item campus.Material
-	err := s.db.QueryRowContext(ctx, `SELECT id,name,COALESCE(description,''),price_cents,enabled,sort_order
+	err := s.db.QueryRowContext(ctx, `SELECT id,name,COALESCE(description,''),price_cents,
+		original_price_cents,discount_price_cents,enabled,sort_order
 		FROM campus_materials WHERE id=? AND enabled=1`, strings.TrimSpace(id)).
-		Scan(&item.ID, &item.Name, &item.Description, &item.PriceCents, &item.Enabled, &item.SortOrder)
+		Scan(&item.ID, &item.Name, &item.Description, &item.PriceCents,
+			&item.OriginalPriceCents, &item.DiscountPriceCents, &item.Enabled, &item.SortOrder)
 	if err != nil {
 		return campus.Material{}, err
 	}
@@ -209,10 +215,11 @@ func (s *Store) CampusMaterialTagCounts(ctx context.Context) ([]campus.MaterialT
 func (s *Store) ReplaceCampusMaterials(ctx context.Context, materials []campus.Material) error {
 	return s.transaction(ctx, func(tx *sql.Tx) error {
 		stmt, err := tx.PrepareContext(ctx, `INSERT INTO campus_materials
-			(id,name,description,price_cents,enabled,sort_order)
-			VALUES (?,?,?,?,?,?)
+			(id,name,description,price_cents,original_price_cents,discount_price_cents,enabled,sort_order)
+			VALUES (?,?,?,?,?,?,?,?)
 			ON DUPLICATE KEY UPDATE name=VALUES(name),description=VALUES(description),
-			 price_cents=VALUES(price_cents),enabled=VALUES(enabled),
+			 price_cents=VALUES(price_cents),original_price_cents=VALUES(original_price_cents),
+			 discount_price_cents=VALUES(discount_price_cents),enabled=VALUES(enabled),
 			 sort_order=VALUES(sort_order),updated_at=NOW()`)
 		if err != nil {
 			return err
@@ -220,7 +227,8 @@ func (s *Store) ReplaceCampusMaterials(ctx context.Context, materials []campus.M
 		defer stmt.Close()
 		ids := make([]any, 0, len(materials))
 		for _, item := range materials {
-			if _, err = stmt.ExecContext(ctx, item.ID, item.Name, item.Description, item.PriceCents, item.Enabled, item.SortOrder); err != nil {
+			if _, err = stmt.ExecContext(ctx, item.ID, item.Name, item.Description, item.PriceCents,
+				item.OriginalPriceCents, item.DiscountPriceCents, item.Enabled, item.SortOrder); err != nil {
 				return err
 			}
 			ids = append(ids, item.ID)

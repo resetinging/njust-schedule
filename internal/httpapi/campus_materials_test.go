@@ -23,8 +23,9 @@ func TestCampusMaterialsSearchByNameAndCollege(t *testing.T) {
 	mock.ExpectQuery("SELECT id,name,COALESCE\\(description").
 		WithArgs("%数字%", "自动化学院", 30, 0).
 		WillReturnRows(sqlmock.NewRows([]string{
-			"id", "name", "description", "price_cents", "enabled", "sort_order",
-		}).AddRow("mat-dsp", "数字信号处理", "自动化学院复习资料", 500, 1, 0))
+			"id", "name", "description", "price_cents", "original_price_cents",
+			"discount_price_cents", "enabled", "sort_order",
+		}).AddRow("mat-dsp", "数字信号处理", "自动化学院复习资料", 500, 600, 500, 1, 0))
 	mock.ExpectQuery("SELECT material_id,tag_type,tag_value").
 		WithArgs("mat-dsp").
 		WillReturnRows(sqlmock.NewRows([]string{"material_id", "tag_type", "tag_value"}).
@@ -45,10 +46,12 @@ func TestCampusMaterialsSearchByNameAndCollege(t *testing.T) {
 	var payload struct {
 		Success   bool `json:"success"`
 		Materials []struct {
-			Name        string   `json:"name"`
-			PriceCents  int      `json:"price_cents"`
-			CollegeTags []string `json:"college_tags"`
-			MajorTags   []string `json:"major_tags"`
+			Name               string   `json:"name"`
+			PriceCents         int      `json:"price_cents"`
+			OriginalPriceCents int      `json:"original_price_cents"`
+			DiscountPriceCents int      `json:"discount_price_cents"`
+			CollegeTags        []string `json:"college_tags"`
+			MajorTags          []string `json:"major_tags"`
 		} `json:"materials"`
 	}
 	if err = json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
@@ -59,6 +62,7 @@ func TestCampusMaterialsSearchByNameAndCollege(t *testing.T) {
 	}
 	item := payload.Materials[0]
 	if item.Name != "数字信号处理" || item.PriceCents != 500 ||
+		item.OriginalPriceCents != 600 || item.DiscountPriceCents != 500 ||
 		len(item.CollegeTags) != 1 || len(item.MajorTags) != 1 {
 		t.Fatalf("unexpected material: %#v", item)
 	}

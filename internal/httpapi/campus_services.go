@@ -21,7 +21,7 @@ const (
 func (s *Server) campusServices(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	category := strings.ToLower(strings.TrimSpace(query.Get("category")))
-	if category != "" && !campus.ValidCategory(category) {
+	if category != "" && !campus.ValidPublicCategory(category) {
 		writeError(w, http.StatusBadRequest, "服务分类无效")
 		return
 	}

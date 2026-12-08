@@ -85,7 +85,10 @@ func (s *Store) PublicCampusServices(
 		"start_at<=?", "(end_at IS NULL OR end_at>=?)",
 	}
 	args := []any{today, today}
-	if category != "" {
+	if category == campus.CategoryConsultation {
+		where = append(where, "category IN (?,?)")
+		args = append(args, campus.CategoryExam, campus.CategoryGraduate)
+	} else if category != "" {
 		where = append(where, "category=?")
 		args = append(args, category)
 	}

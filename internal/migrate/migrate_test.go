@@ -34,16 +34,29 @@ func schemaRowsForVersion(version string) *sqlmock.Rows {
 		if column.table == campusServicesTable && column.name == "offer_plans" &&
 			version != campusServiceOfferPlansVersion &&
 			version != campusServiceSecondaryContactVersion &&
-			version != mentorDirectoryVersion {
+			version != mentorDirectoryVersion &&
+			version != splashAdVersion &&
+			version != materialDiscountVersion {
 			continue
 		}
 		if column.table == campusServicesTable &&
 			(column.name == "secondary_contact_type" || column.name == "secondary_contact_value") &&
 			version != campusServiceSecondaryContactVersion &&
-			version != mentorDirectoryVersion {
+			version != mentorDirectoryVersion &&
+			version != splashAdVersion &&
+			version != materialDiscountVersion {
 			continue
 		}
-		if column.table == mentorsTable && version != mentorDirectoryVersion {
+		if column.table == mentorsTable && version != mentorDirectoryVersion &&
+			version != splashAdVersion && version != materialDiscountVersion {
+			continue
+		}
+		if column.table == splashAdTable && version != splashAdVersion && version != materialDiscountVersion {
+			continue
+		}
+		if column.table == campusMaterialsTable &&
+			(column.name == "original_price_cents" || column.name == "discount_price_cents") &&
+			version != materialDiscountVersion {
 			continue
 		}
 		key := column.table + "." + column.name
@@ -68,7 +81,8 @@ func indexRowsForVersion(version string) *sqlmock.Rows {
 		if version == generalEducationVersion && (index.table == campusServicesTable || index.table == campusServiceLeadsTable) {
 			continue
 		}
-		if index.table == mentorsTable && version != mentorDirectoryVersion {
+		if index.table == mentorsTable && version != mentorDirectoryVersion &&
+			version != splashAdVersion && version != materialDiscountVersion {
 			continue
 		}
 		nonUnique := 1
@@ -466,24 +480,73 @@ func TestEnsureAppliesRegisteredSafeMigrationFromBaseline(t *testing.T) {
 	mock.ExpectQuery(regexp.QuoteMeta("SELECT COUNT(*) FROM schema_migrations WHERE version=?")).
 		WithArgs(mentorDirectoryVersion).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
+
+	mock.ExpectExec(regexp.QuoteMeta(splashAdCreateTable)).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec(regexp.QuoteMeta(`INSERT IGNORE INTO app_splash_ad
+		(id,enabled,button_text,button_target,duration_seconds)
+		VALUES (1,0,'进入首页看看','schedule',5)`)).
+		WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO schema_migrations(version,applied_at) VALUES (?,NOW())")).
+		WithArgs(splashAdVersion).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+
+	mock.ExpectQuery("SELECT TABLE_NAME,COLUMN_NAME").
+		WillReturnRows(schemaRowsForVersion(splashAdVersion))
+	expectTextColumns(mock)
+	mock.ExpectQuery("SELECT TABLE_NAME,INDEX_NAME,COLUMN_NAME,NON_UNIQUE").
+		WillReturnRows(indexRowsForVersion(splashAdVersion))
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT COUNT(*) FROM schema_migrations WHERE version=?")).
+		WithArgs(splashAdVersion).
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
+
+	for _, name := range []string{"original_price_cents", "discount_price_cents"} {
+		mock.ExpectQuery("SELECT COUNT\\(\\*\\) FROM information_schema.COLUMNS").
+			WithArgs(campusMaterialsTable, name).
+			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
+		mock.ExpectExec(regexp.QuoteMeta("ALTER TABLE `campus_materials` ADD COLUMN `" + name + "` INT NOT NULL DEFAULT 0")).
+			WillReturnResult(sqlmock.NewResult(0, 0))
+	}
+	mock.ExpectExec(regexp.QuoteMeta(`UPDATE campus_materials
+		SET original_price_cents=price_cents
+		WHERE original_price_cents<=0 AND price_cents>0`)).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec(regexp.QuoteMeta(`UPDATE campus_materials
+		SET discount_price_cents=price_cents
+		WHERE discount_price_cents<=0 AND price_cents>0`)).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO schema_migrations(version,applied_at) VALUES (?,NOW())")).
+		WithArgs(materialDiscountVersion).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+
+	mock.ExpectQuery("SELECT TABLE_NAME,COLUMN_NAME").
+		WillReturnRows(schemaRowsForVersion(materialDiscountVersion))
+	expectTextColumns(mock)
+	mock.ExpectQuery("SELECT TABLE_NAME,INDEX_NAME,COLUMN_NAME,NON_UNIQUE").
+		WillReturnRows(indexRowsForVersion(materialDiscountVersion))
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT COUNT(*) FROM schema_migrations WHERE version=?")).
+		WithArgs(materialDiscountVersion).
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 	expectLockRelease(mock)
 
 	applied, err := Ensure(context.Background(), db, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(applied) != 7 || applied[0] != generalEducationVersion ||
+	if len(applied) != 9 || applied[0] != generalEducationVersion ||
 		applied[1] != campusServicesVersion ||
 		applied[2] != campusServiceContactVersion ||
 		applied[3] != campusMaterialsVersion ||
 		applied[4] != campusServiceOfferPlansVersion ||
 		applied[5] != campusServiceSecondaryContactVersion ||
-		applied[6] != mentorDirectoryVersion {
-		t.Fatalf("applied = %#v, want [%s %s %s %s %s %s %s]",
+		applied[6] != mentorDirectoryVersion ||
+		applied[7] != splashAdVersion ||
+		applied[8] != materialDiscountVersion {
+		t.Fatalf("applied = %#v, want [%s %s %s %s %s %s %s %s %s]",
 			applied, generalEducationVersion, campusServicesVersion,
 			campusServiceContactVersion, campusMaterialsVersion,
 			campusServiceOfferPlansVersion, campusServiceSecondaryContactVersion,
-			mentorDirectoryVersion)
+			mentorDirectoryVersion, splashAdVersion, materialDiscountVersion)
 	}
 	if err = mock.ExpectationsWereMet(); err != nil {
 		t.Fatal(err)

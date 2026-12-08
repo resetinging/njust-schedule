@@ -35,7 +35,7 @@
 | 文档 | 状态 | 用途 |
 |---|---|---|
 | [api/README.md](api/README.md) | 现行 | 前后端接口鉴权、参数、错误和文档维护规则 |
-| [frontend-backend-contract.md](api/frontend-backend-contract.md) | 现行 | 134 条后端路由、20 个前端 API 模块和调用映射 |
+| [frontend-backend-contract.md](api/frontend-backend-contract.md) | 现行 | 后端路由、前端 API 模块和调用映射 |
 
 ## 操作与发布
 
@@ -67,6 +67,7 @@
 | [frontend-style-refresh-2026-10-24.md](product/frontend-style-refresh-2026-10-24.md) | 历史基线 | 小程序视觉规范（唯一现行来源）：token、页面规则、验收与执行记录 |
 | [design-style.md](product/design-style.md) | 历史参考 | 旧的紫调渐变风格稿，已被上一条取代，不得据此恢复 |
 | [analytics-ad-plan.md](product/analytics-ad-plan.md) | 现行 | 使用统计、广告槽位和数据口径 |
+| [splash-ad-2026-12-09.md](product/splash-ad-2026-12-09.md) | 现行 | 后台图片上传、开屏展示、倒计时跳过和按钮跳转 |
 | [standalone-grade-query.md](product/standalone-grade-query.md) | 参考 | 独立成绩抓取流程 |
 | [gpa-audit.md](product/gpa-audit.md) | 研究记录 | GPA 口径和真实数据审计 |
 

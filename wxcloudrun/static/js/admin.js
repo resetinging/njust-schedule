@@ -498,6 +498,7 @@ document.querySelectorAll('.tab').forEach(tab => {
       tabLoaded.materials = true;
       loadCampusMaterials();
     }
+    if (t === 'splash') loadSplashAd();
     if (t === 'feedback' && !tabLoaded.feedback) { tabLoaded.feedback = true; loadFeedback(); }
     if (t === 'system') {
       tabLoaded.system = true;
@@ -772,6 +773,133 @@ $('bcSave').addEventListener('click', async () => {
   contentBoardState = normalizeBoard(response.board);
   renderContentBoardEditors();
   alert('信息中心已保存，小程序端即时生效');
+});
+
+// ============================================================
+// 开屏广告
+// ============================================================
+let splashState = {
+  enabled: false,
+  button_text: '进入首页看看',
+  button_target: 'schedule',
+  duration_seconds: 5,
+  image_path: '',
+  has_image: false
+};
+let splashPreviewObjectUrl = '';
+
+function renderSplashAd() {
+  $('splashEnabled').checked = !!splashState.enabled;
+  $('splashButtonText').value = splashState.button_text || '进入首页看看';
+  $('splashPreviewEnter').textContent = splashState.button_text || '进入首页看看';
+  $('splashButtonTarget').value = splashState.button_target || 'schedule';
+  $('splashDuration').value = Number(splashState.duration_seconds) || 5;
+  const imagePath = splashState.image_path || '';
+  $('splashPreview').classList.toggle('hidden', !imagePath);
+  $('splashPreviewEmpty').classList.toggle('hidden', !!imagePath);
+  if (imagePath) $('splashPreview').src = imagePath;
+  else $('splashPreview').removeAttribute('src');
+  $('splashStatus').textContent = splashState.has_image
+    ? '当前图片已保存' + (splashState.image_updated_at ? '，更新于 ' + splashState.image_updated_at : '')
+    : '尚未上传图片';
+  $('splashDeleteImage').disabled = !splashState.has_image;
+}
+
+async function loadSplashAd() {
+  try {
+    const response = await api('/api/admin/splash');
+    if (!response.success) throw new Error(response.message || '读取失败');
+    splashState = response.splash || splashState;
+    renderSplashAd();
+  } catch (error) {
+    $('splashStatus').textContent = '读取失败: ' + error.message;
+  }
+}
+
+$('splashImageFile').addEventListener('change', () => {
+  const file = $('splashImageFile').files && $('splashImageFile').files[0];
+  if (!file) return;
+  if (splashPreviewObjectUrl) URL.revokeObjectURL(splashPreviewObjectUrl);
+  splashPreviewObjectUrl = URL.createObjectURL(file);
+  $('splashPreview').src = splashPreviewObjectUrl;
+  $('splashPreview').classList.remove('hidden');
+  $('splashPreviewEmpty').classList.add('hidden');
+});
+
+$('splashButtonText').addEventListener('input', () => {
+  $('splashPreviewEnter').textContent = $('splashButtonText').value.trim() || '进入首页看看';
+});
+
+$('splashUploadImage').addEventListener('click', async () => {
+  const file = $('splashImageFile').files && $('splashImageFile').files[0];
+  if (!file) {
+    alert('请先选择开屏图片');
+    return;
+  }
+  if (!/^image\/(png|jpeg)$/.test(file.type)) {
+    alert('仅支持 JPG 或 PNG 图片');
+    return;
+  }
+  if (file.size > 6 * 1024 * 1024) {
+    alert('图片不能超过 6MB');
+    return;
+  }
+  $('splashUploadImage').disabled = true;
+  $('splashStatus').textContent = '正在上传图片…';
+  try {
+    const response = await fetch('/api/admin/splash/image', {
+      method: 'POST',
+      headers: Object.assign({ 'Content-Type': file.type }, token ? { 'X-Admin-Token': token } : {}),
+      body: file
+    });
+    if (response.status === 401) { logout(); throw new Error('未授权'); }
+    const data = await response.json();
+    if (!data.success) throw new Error(data.message || '上传失败');
+    splashState = data.splash || splashState;
+    renderSplashAd();
+    alert('开屏图片已保存');
+  } catch (error) {
+    $('splashStatus').textContent = '上传失败: ' + error.message;
+  } finally {
+    $('splashUploadImage').disabled = false;
+  }
+});
+
+$('splashDeleteImage').addEventListener('click', async () => {
+  if (!confirm('确认删除当前开屏图片？')) return;
+  try {
+    const response = await api('/api/admin/splash/image', { method: 'DELETE' });
+    if (!response.success) throw new Error(response.message || '删除失败');
+    splashState = response.splash || splashState;
+    renderSplashAd();
+  } catch (error) {
+    alert('删除失败: ' + error.message);
+  }
+});
+
+$('splashSave').addEventListener('click', async () => {
+  const duration = Number($('splashDuration').value);
+  if (!Number.isInteger(duration) || duration < 3 || duration > 10) {
+    alert('展示时长应为 3 到 10 秒');
+    return;
+  }
+  try {
+    const response = await api('/api/admin/splash', {
+      method: 'POST',
+      body: JSON.stringify({
+        enabled: $('splashEnabled').checked,
+        button_text: $('splashButtonText').value.trim(),
+        button_target: $('splashButtonTarget').value,
+        duration_seconds: duration
+      })
+    });
+    if (!response.success) throw new Error(response.message || '保存失败');
+    splashState = response.splash || splashState;
+    renderSplashAd();
+    alert('开屏配置已保存，小程序冷启动后生效');
+  } catch (error) {
+    alert('保存失败: ' + error.message);
+  }
 });
 
 // ============================================================
@@ -1057,11 +1185,20 @@ let campusMaterialContactState = {
 let campusMaterialSearch = '';
 
 function normalizeCampusMaterial(item) {
+  const legacyPrice = Number(item && item.price_cents) || 0;
+  const originalPrice = item && item.original_price_cents !== undefined
+    ? Number(item.original_price_cents) || 0
+    : legacyPrice;
+  const discountPrice = item && item.discount_price_cents !== undefined
+    ? Number(item.discount_price_cents) || 0
+    : legacyPrice;
   return {
     id: String(item && item.id || boardID('mat')),
     name: String(item && item.name || ''),
     description: String(item && item.description || ''),
-    price_cents: Number(item && item.price_cents) || 0,
+    price_cents: discountPrice || originalPrice,
+    original_price_cents: originalPrice,
+    discount_price_cents: discountPrice,
     enabled: item && item.enabled !== undefined ? !!item.enabled : true,
     sort_order: Number(item && item.sort_order) || 0,
     college_tags: Array.isArray(item && item.college_tags) ? item.college_tags.slice() : [],
@@ -1080,11 +1217,13 @@ function renderCampusMaterialEditor(item, index) {
         <strong>${esc(item.name || '新资料')}</strong>
         <button class="ghost tiny" data-material-action="remove">删除</button>
       </div>
-      <div class="bc-fields two">
+      <div class="bc-fields three">
         <label>资料名称<input class="bc-input" data-material-field="name" maxlength="120"
           value="${esc(item.name || '')}" placeholder="例如：数字信号处理"></label>
-        <label>价格（元）<input class="bc-input" data-material-field="price" type="number" min="0" max="100000" step="0.01"
-          value="${(Number(item.price_cents) / 100).toFixed(2)}"></label>
+        <label>原价（元）<input class="bc-input" data-material-field="original_price" type="number" min="0" max="100000" step="0.01"
+          value="${(Number(item.original_price_cents) / 100).toFixed(2)}"></label>
+        <label>折扣价（元）<input class="bc-input" data-material-field="discount_price" type="number" min="0" max="100000" step="0.01"
+          value="${(Number(item.discount_price_cents) / 100).toFixed(2)}"></label>
       </div>
       <div class="bc-fields two">
         <label>学院标签（逗号分隔）<input class="bc-input" data-material-field="college_tags" maxlength="300"
@@ -1121,8 +1260,12 @@ function bindCampusMaterialEditor() {
     if (!field || !card) return;
     const item = campusMaterialsState[Number(card.dataset.materialIndex)];
     if (!item) return;
-    if (field === 'price') {
-      item.price_cents = Math.max(0, Math.round((Number(event.target.value) || 0) * 100));
+    if (field === 'original_price') {
+      item.original_price_cents = Math.max(0, Math.round((Number(event.target.value) || 0) * 100));
+      item.price_cents = item.discount_price_cents || item.original_price_cents;
+    } else if (field === 'discount_price') {
+      item.discount_price_cents = Math.max(0, Math.round((Number(event.target.value) || 0) * 100));
+      item.price_cents = item.discount_price_cents || item.original_price_cents;
     } else if (field === 'enabled') {
       item.enabled = !!event.target.checked;
     } else if (field === 'sort_order') {

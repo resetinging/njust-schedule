@@ -199,7 +199,8 @@ internal/httpapi 不直接解析教务 HTML，internal/jwc 不直接写业务数
 - `POST /api/campus-services/:id/leads` 已停止写入并返回 `410`，避免旧客户端继续收集联系方式。
 - 服务保存在 `campus_services`；历史用户线索保留在 `campus_service_leads`，默认 30 天后由每日 03:30 清理任务删除。
 - 管理后台可维护服务、审核/上架状态、公开联系方式和历史咨询线索；首期没有支付、商户自助账号或小程序交易。
-- 小程序在功能页校园工具的两列网格中使用统一功能卡入口，进入主页面 `services` 二级页；服务簿和详情由单一 `campus-services-view` 承载，联系方式复制与详情共用一个底部弹层。
+- 小程序在“课业”分组前三位提供“校园卡”“考研保研”“复习资料”三个独立功能卡入口，分别进入 `services-operator`、`services-consultation`、`services-materials` 二级页；三页复用同一 `campus-services-view`，通过 `preset-category` 固定分类并隐藏分类导航。旧 `services` 聚合路由继续保留兼容。
+- 公开接口接受只读查询分组 `consultation`，按 `exam + graduate` 合并返回考研与保研服务；数据库仍只保存 `operator|materials|exam|graduate`，管理后台分类不变。
 - 电话卡服务在 `campus_services.offer_plans` 保存结构化套餐数组；公开详情返回套餐名称、流量、宽带和权益。小程序电话卡分类只渲染套餐卡片与联系方式，不显示通用服务内容、资质说明、适用人群、有效期或办理须知。
 - 所有校园服务支持第一、第二联系方式，可同时公开微信号和 QQ 号；小程序详情底部按实际配置并排渲染复制按钮，单项自动占满整行。
 
@@ -313,7 +314,7 @@ internal/httpapi 不直接解析教务 HTML，internal/jwc 不直接写业务数
 5. 校验必需表、列、关键列类型和迁移版本。
 6. 全部成功后登记 schema_migrations。
 
-服务启动时会先校验当前 Schema。若数据库处于已知基线 `1000_webgo_schema_v1`、`1001_general_education_syllabi`、`1002_campus_services`、`1003_campus_service_contact`、`1004_campus_materials` 或 `1005_campus_service_offer_plans`，且只缺少登记在 `autoSafeMigrations` 白名单中的增量版本，则获取 MySQL 命名锁后自动执行安全迁移。当前安全链为 `1000→1001_general_education_syllabi→1002_campus_services→1003_campus_service_contact→1004_campus_materials→1005_campus_service_offer_plans→1006_campus_service_secondary_contact`；最后一步只向 `campus_services` 增加两个默认空字符串的第二联系方式列。
+服务启动时会先校验当前 Schema。若数据库处于已知基线 `1000_webgo_schema_v1`、`1001_general_education_syllabi`、`1002_campus_services`、`1003_campus_service_contact`、`1004_campus_materials` 或 `1005_campus_service_offer_plans`，且只缺少登记在 `autoSafeMigrations` 白名单中的增量版本，则获取 MySQL 命名锁后自动执行安全迁移。当前安全链为 `1000→1001_general_education_syllabi→1002_campus_services→1003_campus_service_contact→1004_campus_materials→1005_campus_service_offer_plans→1006_campus_service_secondary_contact→1007_mentor_directory→1008_splash_ad→1009_material_discount_prices`；最后一步为复习资料增加原价和折扣价列，并把旧价格回填到两列。
 
 以下情况禁止自动处理，必须在目标版本容器的 WebShell 中运行完整迁移：
 

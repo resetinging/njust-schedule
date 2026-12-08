@@ -27,6 +27,7 @@
 | schedule | `utils/api/schedule.js` | `getCourses`, `refreshSchedule` | 课表 |
 | schedule-customization | `utils/api/schedule-customization.js` | `getScheduleCustomizations`, `saveScheduleCustomizations` | 课表本地覆盖 |
 | settings | `utils/api/settings.js` | `getStatus`, `testConnection`, `getDataRefreshStatus`, `setSemester`, `clearData`, `getSemesters`, `saveSettings` | 状态与设置 |
+| splash | `utils/api/splash.js` | `getSplash`, `getSplashImageUrl` | 冷启动开屏广告 |
 | study | `utils/api/study.js` | `getCalendar`, `refreshCalendar`, `getProgramme`, `refreshProgramme`, `getGeneralEducationCourses`, `getGeneralEducationSyllabus`, `getCourseCategories` | 校历、培养方案和通识目录 |
 | subscribe | `utils/api/subscribe.js` | `getSubscribeStatus`, `grantSubscribe`, `sendSubscribeTest` | 订阅消息 |
 | sync | `utils/api/sync.js` | `getSyncVersions` | 轻量数据版本 |
@@ -39,6 +40,7 @@
 | GET | `/healthz` | 公开 | 运维 | 存活检查 |
 | GET | `/readyz` | 公开 | 运维 | 数据库和迁移就绪检查 |
 | GET | `/metrics` | 公开 | 监控 | 基础请求指标 |
+| GET | `/favicon.ico` | 公开 | 浏览器 | 站点图标 |
 | GET | `/admin` | 公开页面 | 管理员浏览器 | 管理控制面板 |
 | GET | `/admin/` | 公开页面 | 管理员浏览器 | 跳转 `/admin` |
 | GET | `/static/:path*` | 公开 | 管理页/资源 | 静态文件 |
@@ -222,9 +224,13 @@
 | POST | `/api/my-feedback/read` | 学生会话 | `api.markFeedbackRead` | 标记回复已读 |
 | GET | `/api/announcement` | 公开 | `api.getAnnouncement` | 当前公告 |
 | GET | `/api/content-board` | 公开 | `api.getContentBoard` | 公告、更新日志和竞赛 |
+| GET | `/api/splash` | 公开 | `api.getSplash` | 开屏广告是否启用、图片路径、按钮与时长 |
+| GET | `/api/splash/image` | 公开 | `api.getSplashImageUrl` | 开屏图片二进制 |
 
 服务列表不返回联系方式；服务详情返回管理配置的微信/QQ。复习资料列表返回启用资料的
-价格和标签，详情返回完整说明与联系方式。
+`original_price_cents`、`discount_price_cents`、实际成交价 `price_cents` 和标签，详情返回完整说明与联系方式。`/api/campus-services` 的 `category`
+除存储分类 `operator|materials|exam|graduate` 外，还接受只读查询分组
+`consultation`；该分组按 `exam + graduate` 返回“考研保研”，不写回数据库。
 
 ## 十、图鉴、字体、订阅与统计
 
@@ -274,6 +280,10 @@
 | POST | `/api/admin/announcement` | 管理页 | 保存公告 |
 | GET | `/api/admin/content-board` | 管理页 | 读取内容中心 |
 | POST | `/api/admin/content-board` | 管理页 | 保存内容中心 |
+| GET | `/api/admin/splash` | 管理页 | 读取开屏广告配置与图片路径 |
+| POST | `/api/admin/splash` | 管理页 | 保存启用状态、按钮文案/目标和展示时长 |
+| POST | `/api/admin/splash/image` | 管理页 | 上传 JPG/PNG 开屏图片（最大 6MB） |
+| DELETE | `/api/admin/splash/image` | 管理页 | 删除开屏图片 |
 | GET | `/api/admin/campus-services` | 管理页 | 校园服务列表 |
 | POST | `/api/admin/campus-services` | 管理页 | 整体替换校园服务 |
 | GET | `/api/admin/campus-service-leads` | 管理页 | 历史线索 |

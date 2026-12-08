@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -247,6 +248,7 @@ func (s *Server) routes() []*webgo.Route {
 	}
 	return []*webgo.Route{
 		route(http.MethodGet, "/", s.index), route(http.MethodGet, "/healthz", s.health), route(http.MethodGet, "/readyz", s.ready), route(http.MethodGet, "/metrics", s.metrics),
+		route(http.MethodGet, "/favicon.ico", s.favicon),
 		route(http.MethodGet, "/api/get-captcha", s.legacyCaptcha), route(http.MethodPost, "/api/login", s.legacyLogin), route(http.MethodPost, "/api/login-manual", s.legacyLogin), route(http.MethodPost, "/api/get-webvpn-captcha", s.loginCompat), route(http.MethodPost, "/api/login-webvpn-manual", s.legacyManualLogin), route(http.MethodPost, "/api/login-webvpn", s.login), route(http.MethodPost, "/api/resume-session", s.resumeSession),
 		route(http.MethodPost, "/api/sso-qr/start", s.qrStart), route(http.MethodGet, "/api/sso-qr/image", s.qrImage), route(http.MethodGet, "/api/sso-qr/status", s.qrStatus), route(http.MethodPost, "/api/sso-qr/cancel", s.qrCancel), route(http.MethodPost, "/api/logout", s.logout), route(http.MethodDelete, "/api/credentials", s.deleteCredential),
 		route(http.MethodGet, "/api/status", s.status), route(http.MethodGet, "/api/prefetch-status", s.prefetchStatus), route(http.MethodGet, "/api/connect-test", s.connectTest),
@@ -267,15 +269,21 @@ func (s *Server) routes() []*webgo.Route {
 		route(http.MethodGet, "/api/campus-services", s.campusServices), route(http.MethodGet, "/api/campus-services/:serviceID", s.campusServiceDetail), route(http.MethodPost, "/api/campus-services/:serviceID/leads", s.createCampusServiceLead),
 		route(http.MethodGet, "/api/campus-materials/meta", s.campusMaterialMeta), route(http.MethodGet, "/api/campus-materials/:materialID", s.campusMaterialDetail), route(http.MethodGet, "/api/campus-materials", s.campusMaterials),
 		route(http.MethodGet, "/api/sync/versions", s.syncVersions), route(http.MethodPost, "/api/feedback", s.postFeedback), route(http.MethodGet, "/api/my-feedback", s.myFeedback), route(http.MethodPost, "/api/my-feedback/read", s.readFeedback), route(http.MethodGet, "/api/announcement", s.announcement), route(http.MethodGet, "/api/content-board", s.contentBoard),
+		route(http.MethodGet, "/api/splash", s.splashAd), route(http.MethodGet, "/api/splash/image", s.splashAdImage),
 		route(http.MethodGet, "/api/gallery-images", s.galleryImages), route(http.MethodGet, "/api/gallery-image", s.galleryImage), route(http.MethodGet, "/api/gallery-image-meta", s.galleryImageMeta), route(http.MethodGet, "/api/gallery-image-part", s.galleryImagePart),
 		route(http.MethodGet, "/api/font/pixel", s.pixelFont), route(http.MethodGet, "/api/font/pixel.json", s.pixelFontJSON), route(http.MethodPost, "/api/font/subset", s.fontSubset), route(http.MethodGet, "/api/font/list", s.fontList),
 		route(http.MethodPost, "/api/subscribe/grant", s.subscribeGrant), route(http.MethodGet, "/api/subscribe/status", s.subscribeStatus), route(http.MethodPost, "/api/subscribe/test-send", s.subscribeTestSend), route(http.MethodPost, "/api/analytics/events", s.analyticsEvents),
 		route(http.MethodGet, "/api/admin/campus-materials", s.adminCampusMaterials), route(http.MethodPost, "/api/admin/campus-materials", s.adminSaveCampusMaterials), route(http.MethodPost, "/api/admin/campus-material-contact", s.adminSaveCampusMaterialContact),
 		route(http.MethodGet, "/admin", s.adminPage), route(http.MethodGet, "/admin/", s.adminPage), route(http.MethodPost, "/api/admin/login", s.adminLogin), route(http.MethodPost, "/api/admin/logout", s.adminLogout), route(http.MethodGet, "/api/admin/summary", s.adminSummary), route(http.MethodGet, "/api/admin/users", s.adminUsers), route(http.MethodGet, "/api/admin/users/:sid", s.adminUser), route(http.MethodGet, "/api/admin/stats/grades", s.adminGradeStats), route(http.MethodGet, "/api/admin/requests", s.adminRequests), route(http.MethodGet, "/api/admin/sessions", s.adminSessions), route(http.MethodDelete, "/api/admin/sessions/:sid", s.adminDeleteSession), route(http.MethodGet, "/api/admin/audit-status", s.adminAuditStatus), route(http.MethodPost, "/api/admin/audit-sync", s.adminAuditSync), route(http.MethodGet, "/api/admin/general-education-status", s.adminGeneralEducationStatus), route(http.MethodPost, "/api/admin/general-education-sync", s.adminGeneralEducationSync), route(http.MethodGet, "/api/admin/stats/requests", s.adminRequestStats), route(http.MethodGet, "/api/admin/analytics", s.adminAnalytics), route(http.MethodGet, "/api/admin/announcement", s.adminAnnouncement), route(http.MethodPost, "/api/admin/announcement", s.adminSaveAnnouncement), route(http.MethodGet, "/api/admin/content-board", s.adminContentBoard), route(http.MethodPost, "/api/admin/content-board", s.adminSaveContentBoard), route(http.MethodGet, "/api/admin/campus-services", s.adminCampusServices), route(http.MethodPost, "/api/admin/campus-services", s.adminSaveCampusServices), route(http.MethodGet, "/api/admin/campus-service-leads", s.adminCampusServiceLeads), route(http.MethodPost, "/api/admin/campus-service-leads/:leadID/reveal", s.adminRevealCampusServiceLead), route(http.MethodPost, "/api/admin/campus-service-leads/:leadID/status", s.adminUpdateCampusServiceLead), route(http.MethodGet, "/api/admin/freeclass-account", s.adminFreeclassAccount), route(http.MethodPost, "/api/admin/freeclass-account", s.adminSaveFreeclassAccount), route(http.MethodPost, "/api/admin/fetch-names", s.adminFetchNames), route(http.MethodGet, "/api/admin/feedback", s.adminFeedback), route(http.MethodPost, "/api/admin/feedback/:fid", s.adminFeedbackStatus), route(http.MethodDelete, "/api/admin/feedback/:fid", s.adminDeleteFeedback), route(http.MethodPost, "/api/admin/feedback/:fid/reply", s.adminReplyFeedback), route(http.MethodGet, "/api/admin/check", s.adminCheck),
+		route(http.MethodGet, "/api/admin/splash", s.adminSplashAd), route(http.MethodPost, "/api/admin/splash", s.adminSaveSplashAd), route(http.MethodPost, "/api/admin/splash/image", s.adminUploadSplashAdImage), route(http.MethodDelete, "/api/admin/splash/image", s.adminDeleteSplashAdImage),
 		route(http.MethodGet, "/api/admin/material-source-stats", s.adminMaterialSourceStats),
 		route(http.MethodGet, "/api/admin/mentors/status", s.adminMentorsStatus), route(http.MethodPost, "/api/admin/mentors/sync", s.adminMentorsSync),
 		route(http.MethodGet, "/static/:path*", s.staticFile),
 	}
+}
+
+func (s *Server) favicon(w http.ResponseWriter, r *http.Request) {
+	http.ServeFile(w, r, filepath.Join(s.cfg.StaticDir, "app.ico"))
 }
 
 func (s *Server) health(w http.ResponseWriter, _ *http.Request) {

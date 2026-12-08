@@ -49,6 +49,39 @@ func TestPublicCampusServicesFiltersAndPaginates(t *testing.T) {
 	}
 }
 
+func TestPublicCampusServicesConsultationCombinesExamAndGraduate(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	const today = "2026-12-09"
+	mock.ExpectQuery(regexp.QuoteMeta(
+		"SELECT COUNT(*) FROM campus_services WHERE enabled=1 AND verified=1 AND contact_value<>'' AND start_at<=? AND (end_at IS NULL OR end_at>=?) AND category IN (?,?)",
+	)).
+		WithArgs(today, today, campus.CategoryExam, campus.CategoryGraduate).
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
+	mock.ExpectQuery(regexp.QuoteMeta(
+		"SELECT "+campusServiceColumns+" FROM campus_services WHERE enabled=1 AND verified=1 AND contact_value<>'' AND start_at<=? AND (end_at IS NULL OR end_at>=?) AND category IN (?,?) ORDER BY priority DESC,start_at DESC,id LIMIT ? OFFSET ?",
+	)).
+		WithArgs(today, today, campus.CategoryExam, campus.CategoryGraduate, 20, 0).
+		WillReturnRows(sqlmock.NewRows([]string{"id"}))
+
+	items, total, err := New(db).PublicCampusServices(
+		context.Background(), campus.CategoryConsultation, "", today, 0, 20,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 0 || len(items) != 0 {
+		t.Fatalf("items=%+v total=%d", items, total)
+	}
+	if err = mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestCreateCampusServiceLeadHandlesDuplicate(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	if err != nil {

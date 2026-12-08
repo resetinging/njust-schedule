@@ -11,12 +11,13 @@
 - `materials`：复习资料
 - `graduate`：保研咨询
 - `exam`：考研培训
+- `consultation`：公开查询分组，合并 `exam + graduate`，不作为数据库存储分类
 
 当前提供服务展示、管理员微信号/QQ 号公开和直接联系，不提供小程序内支付、电话卡实名办理、课程播放或资料下载。
 
 ## 2. 数据库
 
-迁移版本：`1006_campus_service_secondary_contact`。
+当前迁移版本：`1009_material_discount_prices`；本文详述的校园服务结构从 `1006_campus_service_secondary_contact` 起稳定。
 
 新增两张表：
 
@@ -35,7 +36,7 @@
 
 公开读取已审核、已启用、已配置公开联系方式、已进入开始日期且未过期的服务。参数：
 
-- `category`：可选，四类之一。
+- `category`：可选，存储分类为 `operator|materials|exam|graduate`；公开查询还可传只读分组 `consultation`，按 `exam + graduate` 合并“考研保研”。
 - `campus`：可选，`all|nanjing|jiangyin`。
 - `page`：默认 1。
 - `page_size`：默认 20，最大 50。
@@ -82,9 +83,9 @@
 ## 7. 测试
 
 - `internal/campus`：服务字段、日期、HTML、违规承诺、手机号和微信号规范化。
-- `internal/store`：公开筛选与分页、重复线索、过期清理。
+- `internal/store`：公开筛选与分页、`consultation` 合并查询、重复线索、过期清理。
 - `internal/httpapi`：公开 DTO 不泄漏管理字段、未知分类拒绝、后台保存前校验、咨询授权校验。
-- `internal/migrate`：`1000→1001→1002→1003→1004→1005→1006` 连续安全迁移、旧基线校验和完整 Schema。
+- `internal/migrate`：`1000→1001→1002→1003→1004→1005→1006→1007→1008→1009` 连续安全迁移、旧基线校验和完整 Schema。
 - 全量 `go test ./...`、`go vet ./...`、`node --check wxcloudrun/static/js/admin.js`。
 
 ## 8. 当前限制
