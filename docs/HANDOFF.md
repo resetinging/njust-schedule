@@ -2,7 +2,7 @@
 
 > 状态：现行
 >
-> 最后核对：2026-12-08
+> 最后核对：2026-12-09
 >
 > 本文不记录密码、Token、Cookie、管理员口令或真实教务凭证。
 
@@ -11,8 +11,8 @@
 ### Server
 
 - 当前分支：`server`
-- 当前 HEAD：`e9575dc docs: 整理前后端接口契约`
-- 当前工作区包含未提交的扫码设备恢复登录、教室/教师共享课表、导师目录和日期查询改动；未跟踪文件另有 `.tmp/`、`.video-tools/`、`poster/`、`video/`、`audit-no-classroom.csv` 等本地产物
+- 最近代码提交：`49dfcf0 feat: 增加导师目录并完善共享数据能力`（已推送 `origin/server`）
+- 业务源码与文档已提交；未跟踪文件仅剩 `.tmp/`、`.video-tools/`、`poster/`、`video/`、`audit-no-classroom.csv` 等本地产物
 - 2026-11-24 新增校园服务前后端；2026-11-29 改为服务详情直接展示管理员微信号或 QQ 号，停止收集用户联系方式，并新增 `1003_campus_service_contact` 安全迁移
 - 2026-12-01 电话卡新增结构化套餐配置与安全迁移 `1005_campus_service_offer_plans`；随后通过 `1006_campus_service_secondary_contact` 为全部校园服务增加第二联系方式
 - 2026-12-08 新增导师与教师目录：`mentors` 表、内置基线、每日同步、查询接口和后台同步入口；安全迁移 `1007_mentor_directory`
@@ -25,13 +25,13 @@
 - 工作区：`C:\Users\a\Documents\local\njust-schedule\.miniapp`
 - 当前分支：`miniapp`
 - 基线提交：`118635a`
-- 当前 HEAD：`26124b4 fix: 修正本科GPA并增强联系方式复制`（已推送 `origin/miniapp`）
+- 最近代码提交：`be9793c feat: 完善导师查询与日历课表交互`（已推送 `origin/miniapp`）
 - 当前本地构建标识：`2026.12.08.13`
 - 小程序开发者工具实际预览：`1,563,719` 字节（低于 1.5 MiB 阈值，余量 `9,145` 字节）；本次已执行 CLI preview，未上传体验版
 - 当前版本：`v1.13.0`（导师查询、共享教室/教师课表、已修课程汇总、课程覆盖备注、ICS 导出、复习资料库、电话卡套餐、双联系方式、浅色校园服务、保研考研精简与扫码会话恢复）
-- v1.11.0 与 v1.12.0 的既有代码已推送；扫码会话恢复改动尚在本地，v1.12.0 仍未部署后端或上传/发布小程序体验版
+- v1.11.0、v1.12.0 与当前 v1.13.0 改动已推送；尚未上传/发布小程序体验版
 - `C:\Users\a\Documents\local\miniprogram` 是微信开发者工具使用的独立克隆
-- 当前工作区包含未提交的扫码设备恢复登录、教室/教师共享课表、导师目录和日期查询改动；`.tmp/` 等本地产物保持未跟踪
+- 业务源码、测试和文档已提交；`.tmp/` 等本地产物保持未跟踪
 - 修改 Miniapp 后必须按 `AGENTS.md` 同步并核对哈希：默认可按同步脚本排除 `.git`/`node_modules`/`.tmp`，但**最终复验要使用完整口径**（只排除这三个目录）并报告源/目标文件数与 missing/diff/extra；`project.config.json`、`project.private.config.json` 参与比对（本地配置一致时 diff=0，差异需显式说明）；目标独有 `minitest/test.config.json` 保留不删，作为 extra 单列，不得通过额外排除项声称“全量一致”。
 
 不要使用 `git reset --hard`、`git checkout --` 或批量覆盖 Miniapp 未提交改动。
