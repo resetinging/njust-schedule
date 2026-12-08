@@ -127,9 +127,14 @@ function makeInstance() {
   assert.ok(mainWxml.includes('toolPage === \'mentors\''))
   assert.ok(mainJson.usingComponents['mentor-directory-view'])
   const mentorWxml = fs.readFileSync(path.join(ROOT, 'components', 'mentor-directory-view', 'index.wxml'), 'utf8')
+  const mentorWxss = fs.readFileSync(path.join(ROOT, 'components', 'mentor-directory-view', 'index.wxss'), 'utf8')
   assert.ok(mentorWxml.includes('bindtap="onToggleTeacher"'))
   assert.ok(mentorWxml.includes('expandedKey === item.key'))
   assert.ok(mentorWxml.includes('catchtap="onCopyContact"'))
+  assert.ok(mentorWxml.includes('padding-right:{{embedded ? 0 : navRight}}px'),
+    '内嵌导师目录不预留微信胶囊宽度，刷新键应贴近右侧')
+  assert.ok(/\.nav-refresh\s*\{[^}]*width:\s*88rpx[^}]*height:\s*88rpx/s.test(mentorWxss),
+    '导师目录刷新键应与返回键同为 88rpx 高度')
 
   console.log('Mentor directory test passed [OK]')
 })().catch(error => {

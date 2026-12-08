@@ -36,7 +36,10 @@ assert(!/height:\s*100%/.test(hosts[1]), '宿主高度应由 flex 决定，不�
 // 功能页不是组件：自己滚动 + 底部留白落在可滚内容尾部
 const feat = blockAtLineStart(main, '.feat-page')
 assert(/overflow-y:\s*auto/.test(feat), '功能页应自己滚动')
-assert(/padding:\s*24rpx var\(--space-page\) calc\(140rpx \+ env\(safe-area-inset-bottom\)\)/.test(feat),
+const featPadding = feat.match(/padding:\s*([^\s;]+)\s+var\(--space-page\)\s+([^;]+);/)
+assert(featPadding, '功能页应设置顶部、左右和底部留白')
+assert.strictEqual(featPadding[1], '16rpx', '功能页顶部留白应压缩为 16rpx')
+assert.strictEqual(featPadding[2].trim(), 'calc(140rpx + env(safe-area-inset-bottom))',
   '功能页底部留白应为 calc(140rpx + 安全区)')
 
 // 课表/我的：只有内部 scroll-view 滚动，且底部留白在滚动内容内

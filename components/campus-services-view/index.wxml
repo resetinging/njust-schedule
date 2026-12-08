@@ -5,7 +5,7 @@
         <view class="icon-back"><icon name="back" size="28" color="#6B7684" /></view>
         <text>返回</text>
       </view>
-      <text class="custom-nav-title">校园服务</text>
+      <text class="custom-nav-title">{{title}}</text>
       <view class="refresh-action custom-nav-refresh tap {{loading || materialLoading ? 'is-busy' : ''}}"
             aria-label="刷新校园服务" bindtap="onRefresh">
         <icon name="refresh" size="30" color="#6B7684" />
@@ -13,7 +13,7 @@
     </view>
   </view>
 
-  <scroll-view class="category-scroll" scroll-x enhanced show-scrollbar="{{false}}">
+  <scroll-view wx:if="{{showCategoryNav}}" class="category-scroll" scroll-x enhanced show-scrollbar="{{false}}">
     <view class="category-row">
       <view class="category-chip tap {{activeCategory === item.key ? 'is-active' : ''}}"
             wx:for="{{categories}}" wx:key="key"
@@ -88,77 +88,33 @@
         <view class="material-search">
           <icon name="search" size="26" color="#6B7684" />
           <input class="material-search-input" value="{{materialQuery}}" confirm-type="search"
-                 placeholder="搜索资料名称" bindinput="onMaterialInput" />
+                 placeholder="搜索资料名称或课程" bindinput="onMaterialInput" />
           <view class="material-search-clear tap" wx:if="{{materialQuery}}"
                 bindtap="onClearMaterialSearch">
             <icon name="close" size="22" color="#9AA4B0" />
           </view>
         </view>
 
-        <view class="material-filter-panel">
-          <view class="material-filter-top">
-            <view class="material-filter-tabs">
-              <view class="material-filter-tab tap {{materialFacetTab === 'college' ? 'is-active' : ''}}"
-                    data-tab="college" bindtap="onMaterialFacetTabTap">
-                <text>学院</text>
-                <text class="material-filter-count" wx:if="{{materialColleges.length}}">{{materialColleges.length}}</text>
-              </view>
-              <view class="material-filter-tab tap {{materialFacetTab === 'major' ? 'is-active' : ''}}"
-                    wx:if="{{materialMajorTotal}}" data-tab="major" bindtap="onMaterialFacetTabTap">
-                <text>专业</text>
-                <text class="material-filter-count" wx:if="{{materialMajors.length}}">{{materialMajors.length}}</text>
-              </view>
-            </view>
-            <view class="material-filter-reset tap"
-                  wx:if="{{materialColleges.length || materialMajors.length}}"
-                  bindtap="onResetMaterialFilters">重置</view>
+        <view class="material-filter-bar">
+          <view class="material-filter-trigger tap" bindtap="onOpenMaterialFilter"
+                aria-label="打开学院和专业筛选">
+            <icon name="list" size="22" color="#3157D5" />
+            <text>筛选</text>
+            <text class="material-filter-badge"
+                  wx:if="{{materialColleges.length || materialMajors.length}}">
+              {{materialColleges.length + materialMajors.length}}
+            </text>
           </view>
-
-          <view class="material-facet-search">
-            <icon name="search" size="20" color="#8A98A8" />
-            <input class="material-facet-search-input"
-                   value="{{materialFacetTab === 'college' ? materialCollegeQuery : materialMajorQuery}}"
-                   maxlength="40" confirm-type="search"
-                   placeholder="{{materialFacetTab === 'college' ? '搜索学院' : '搜索专业'}}"
-                   bindinput="onMaterialFacetInput" />
-            <view class="material-facet-search-clear tap"
-                  wx:if="{{(materialFacetTab === 'college' && materialCollegeQuery) || (materialFacetTab === 'major' && materialMajorQuery)}}"
-                  bindtap="onClearMaterialFacetSearch">
-              <icon name="close" size="18" color="#9AA4B0" />
+          <view class="material-selected-filters" wx:if="{{materialSelectedChips.length}}">
+            <view class="material-selected-chip tap"
+                  wx:for="{{materialSelectedChips}}" wx:key="key"
+                  data-type="{{item.type}}" data-value="{{item.value}}"
+                  bindtap="onRemoveMaterialFilter">
+              <text>{{item.label}}</text>
+              <icon name="close" size="16" color="#3157D5" />
             </view>
+            <view class="material-filter-clear tap" bindtap="onClearMaterialFilters">清除</view>
           </view>
-
-          <block wx:if="{{materialFacetTab === 'college'}}">
-            <scroll-view class="material-chip-scroll" scroll-x enhanced show-scrollbar="{{false}}">
-              <view class="material-chip-row">
-                <view class="material-chip tap {{!materialColleges.length ? 'is-active' : ''}}"
-                      data-value="" bindtap="onMaterialCollegeTap">全部</view>
-                <view class="material-chip tap {{item.active ? 'is-active' : ''}}"
-                      wx:for="{{materialCollegeOptions}}" wx:key="value"
-                      data-value="{{item.value}}" bindtap="onMaterialCollegeTap">
-                  {{item.value}} {{item.count}}
-                </view>
-              </view>
-            </scroll-view>
-            <text class="material-facet-empty"
-                  wx:if="{{materialCollegeQuery && !materialCollegeOptions.length}}">未找到匹配的学院</text>
-          </block>
-
-          <block wx:else>
-            <scroll-view class="material-chip-scroll" scroll-x enhanced show-scrollbar="{{false}}">
-              <view class="material-chip-row">
-                <view class="material-chip tap {{!materialMajors.length ? 'is-active' : ''}}"
-                      data-value="" bindtap="onMaterialMajorTap">全部</view>
-                <view class="material-chip tap {{item.active ? 'is-active' : ''}}"
-                      wx:for="{{materialMajorOptions}}" wx:key="value"
-                      data-value="{{item.value}}" bindtap="onMaterialMajorTap">
-                  {{item.value}} {{item.count}}
-                </view>
-              </view>
-            </scroll-view>
-            <text class="material-facet-empty"
-                  wx:if="{{materialMajorQuery && !materialMajorOptions.length}}">未找到匹配的专业</text>
-          </block>
         </view>
 
         <view class="material-summary">
@@ -193,7 +149,13 @@
               <text class="material-name">{{item.name}}</text>
               <text class="material-tags">{{item.collegeText}}{{item.majorText ? ' · ' + item.majorText : ''}}</text>
             </view>
-            <text class="material-price">{{item.priceText}}</text>
+            <view class="material-price-group">
+              <text class="material-original-price" wx:if="{{item.hasDiscount}}">{{item.originalPriceText}}</text>
+              <view class="material-sale-line">
+                <text class="material-price {{item.hasDiscount ? 'is-sale' : ''}}">{{item.priceText}}</text>
+                <text class="material-discount-tag" wx:if="{{item.hasDiscount}}">{{item.discountLabel}}</text>
+              </view>
+            </view>
             <view class="material-arrow"><icon name="next" size="22" color="#9AA4B0" /></view>
           </view>
           <view class="load-more tap {{materialLoading ? 'is-busy' : ''}}"
@@ -212,7 +174,7 @@
   </scroll-view>
 
   <t-popup t-class="campus-service-popup" visible="{{showSheet}}" placement="bottom"
-           duration="{{280}}" close-on-overlay-click bind:visible-change="onSheetVisibleChange">
+           duration="{{380}}" close-on-overlay-click bind:visible-change="onSheetVisibleChange">
     <view class="service-sheet" wx:if="{{selectedService}}">
       <view class="sheet-handle"></view>
 
@@ -337,8 +299,100 @@
     </view>
   </t-popup>
 
+  <t-popup t-class="campus-service-popup" visible="{{showMaterialFilterSheet}}" placement="bottom"
+           duration="{{380}}" close-on-overlay-click bind:visible-change="onMaterialFilterVisibleChange">
+    <view class="material-filter-sheet">
+      <view class="sheet-handle"></view>
+      <view class="sheet-head material-filter-sheet-head">
+        <view class="sheet-heading">
+          <text class="detail-title">筛选资料</text>
+        </view>
+        <view class="detail-close tap" aria-label="关闭筛选" bindtap="onCloseMaterialFilter">
+          <icon name="close" size="30" color="#6B7684" />
+        </view>
+      </view>
+
+      <scroll-view class="material-filter-sheet-scroll" scroll-y enhanced show-scrollbar="{{false}}">
+        <view class="material-filter-group">
+          <view class="material-filter-group-head">
+            <text class="material-filter-group-title">学院</text>
+            <text class="material-filter-group-meta">{{materialDraftColleges.length}} 已选</text>
+          </view>
+          <view class="material-facet-search">
+            <icon name="search" size="20" color="#8A98A8" />
+            <input class="material-facet-search-input"
+                   value="{{materialDraftCollegeQuery}}"
+                   maxlength="40" confirm-type="search"
+                   placeholder="搜索学院"
+                   bindinput="onMaterialDraftCollegeFilterInput" />
+            <view class="material-facet-search-clear tap"
+                  wx:if="{{materialDraftCollegeQuery}}"
+                  bindtap="onClearMaterialDraftCollegeFilter">
+              <icon name="close" size="18" color="#9AA4B0" />
+            </view>
+          </view>
+          <view class="material-chip-grid">
+            <view class="material-chip tap {{!materialDraftColleges.length ? 'is-active' : ''}}"
+                  data-value="" bindtap="onMaterialDraftCollegeTap">全部</view>
+            <view class="material-chip tap {{item.active ? 'is-active' : ''}}"
+                  wx:for="{{materialDraftCollegeOptions}}" wx:key="value"
+                  data-value="{{item.value}}" bindtap="onMaterialDraftCollegeTap">
+              {{item.value}} {{item.count}}
+            </view>
+          </view>
+          <text class="material-facet-empty"
+                wx:if="{{materialDraftCollegeQuery && !materialDraftCollegeOptions.length}}">未找到匹配的学院</text>
+        </view>
+
+        <view class="material-filter-divider"></view>
+
+        <view class="material-filter-group" wx:if="{{materialMajorTotal}}">
+          <view class="material-filter-group-head">
+            <text class="material-filter-group-title">专业</text>
+            <text class="material-filter-group-meta">{{materialDraftMajors.length}} 已选</text>
+          </view>
+          <view class="material-facet-search">
+            <icon name="search" size="20" color="#8A98A8" />
+            <input class="material-facet-search-input"
+                   value="{{materialDraftMajorQuery}}"
+                   maxlength="40" confirm-type="search"
+                   placeholder="搜索专业"
+                   bindinput="onMaterialDraftMajorFilterInput" />
+            <view class="material-facet-search-clear tap"
+                  wx:if="{{materialDraftMajorQuery}}"
+                  bindtap="onClearMaterialDraftMajorFilter">
+              <icon name="close" size="18" color="#9AA4B0" />
+            </view>
+          </view>
+          <view class="material-chip-grid">
+            <view class="material-chip tap {{!materialDraftMajors.length ? 'is-active' : ''}}"
+                  data-value="" bindtap="onMaterialDraftMajorTap">全部</view>
+            <view class="material-chip tap {{item.active ? 'is-active' : ''}}"
+                  wx:for="{{materialDraftMajorOptions}}" wx:key="value"
+                  data-value="{{item.value}}" bindtap="onMaterialDraftMajorTap">
+              {{item.value}} {{item.count}}
+            </view>
+          </view>
+          <text class="material-facet-empty"
+                wx:if="{{materialDraftMajorQuery && !materialDraftMajorOptions.length}}">未找到匹配的专业</text>
+        </view>
+      </scroll-view>
+
+      <view class="material-filter-sheet-footer">
+        <view class="material-filter-sheet-reset tap" bindtap="onResetMaterialDraftFilters">重置</view>
+        <view class="material-filter-sheet-apply tap" bindtap="onApplyMaterialFilters">
+          <text class="material-filter-sheet-apply-label">应用筛选</text>
+          <text class="material-filter-sheet-count"
+                wx:if="{{materialDraftColleges.length || materialDraftMajors.length}}">
+            {{materialDraftColleges.length + materialDraftMajors.length}}
+          </text>
+        </view>
+      </view>
+    </view>
+  </t-popup>
+
   <t-popup t-class="campus-service-popup" visible="{{showMaterialSheet}}" placement="bottom"
-           duration="{{280}}" close-on-overlay-click bind:visible-change="onMaterialSheetVisibleChange">
+           duration="{{380}}" close-on-overlay-click bind:visible-change="onMaterialSheetVisibleChange">
     <view class="material-sheet" wx:if="{{selectedMaterial}}">
       <view class="sheet-handle"></view>
       <view class="sheet-head">
@@ -351,9 +405,13 @@
         </view>
       </view>
 
-      <view class="material-price-hero">
-        <text class="material-price-value">{{selectedMaterial.priceText}}</text>
+      <view class="material-price-hero {{selectedMaterial.hasDiscount ? 'is-discounted' : ''}}">
         <text class="material-price-label">资料价格</text>
+        <view class="material-price-detail-row">
+          <text class="material-original-price is-detail" wx:if="{{selectedMaterial.hasDiscount}}">{{selectedMaterial.originalPriceText}}</text>
+          <text class="material-price-value {{selectedMaterial.hasDiscount ? 'is-sale' : ''}}">{{selectedMaterial.priceText}}</text>
+          <text class="material-discount-tag is-detail" wx:if="{{selectedMaterial.hasDiscount}}">{{selectedMaterial.discountLabel}}</text>
+        </view>
       </view>
 
       <scroll-view class="material-detail-scroll" scroll-y enhanced show-scrollbar="{{false}}">

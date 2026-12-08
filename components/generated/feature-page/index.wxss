@@ -35,6 +35,7 @@
   --motion-fast: 120ms;
   --motion-base: 200ms;
   --motion-slow: 260ms;
+  --motion-bounce: 300ms;
   --ease-standard: cubic-bezier(.2,.7,.3,1);
   --ease-bounce: cubic-bezier(.22,1.2,.36,1);
   --shadow-pop: 0 12rpx 40rpx rgba(20,28,36,.16);

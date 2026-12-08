@@ -114,6 +114,10 @@ Component({
   },
 
   methods: {
+    goBack() {
+      this.triggerEvent('close')
+    },
+
     onFilterFocus(e) {
       const field = e.currentTarget.dataset.field
       if (!field) return

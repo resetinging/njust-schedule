@@ -2,7 +2,7 @@
   <view class="custom-nav {{embedded ? 'is-embedded' : ''}}"
         style="{{embedded ? 'padding-top:0;' : 'padding-top:' + statusBarHeight + 'px;'}}">
     <view class="custom-nav-inner"
-          style="{{embedded ? 'height:88rpx;' : 'height:' + navBarHeight + 'px;'}}padding-right:{{navRight}}px;">
+          style="{{embedded ? 'height:88rpx;' : 'height:' + navBarHeight + 'px;'}}padding-right:{{embedded ? 0 : navRight}}px;">
       <view class="custom-back tap" aria-label="返回" bindtap="goBack">
         <view class="icon-back"><icon name="back" size="28" color="#6B7684" /></view>
         <text>返回</text>
@@ -19,19 +19,21 @@
       <block wx:if="{{loggedIn}}">
         <view class="filter-card">
           <view class="field-grid is-single">
-            <view class="field-card">
-              <text class="field-caption">{{fieldLabel}}</text>
-              <view class="field-main">
-                <view class="field-icon"><icon name="{{queryIcon}}" size="28" color="#6B7684" /></view>
-                <input class="field-input"
-                       value="{{queryValue}}"
-                       placeholder="{{placeholder}}"
-                       placeholder-class="field-placeholder"
-                       confirm-type="search"
-                       bindinput="onInput"
-                       bindconfirm="onConfirmInput" />
-                <view wx:if="{{queryValue}}" class="field-clear tap" bindtap="onClearInput" aria-label="清空">
-                  <icon name="close" size="22" color="#9AA4B0" />
+            <view class="field-block">
+              <text class="field-label">{{fieldLabel}}</text>
+              <view class="field-search">
+                <view class="field-main">
+                  <view class="field-icon"><icon name="{{queryIcon}}" size="28" color="#6B7684" /></view>
+                  <input class="field-input"
+                         value="{{queryValue}}"
+                         placeholder="{{placeholder}}"
+                         placeholder-class="field-placeholder"
+                         confirm-type="search"
+                         bindinput="onInput"
+                         bindconfirm="onConfirmInput" />
+                  <view wx:if="{{queryValue}}" class="field-clear tap" bindtap="onClearInput" aria-label="清空">
+                    <icon name="close" size="22" color="#9AA4B0" />
+                  </view>
                 </view>
               </view>
             </view>

@@ -21,6 +21,47 @@
   background: var(--bg-page);
 }
 
+.custom-nav {
+  flex: none;
+  background: var(--bg-card);
+  border-bottom: var(--bw-card) solid var(--line);
+}
+
+.custom-nav-inner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 88rpx;
+  padding-left: var(--space-xs);
+  box-sizing: border-box;
+}
+
+.custom-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-height: 88rpx;
+  padding: 0 var(--space-md) 0 var(--space-xs);
+  color: var(--text-secondary);
+  font-size: var(--fs-sub);
+  font-weight: 600;
+}
+
+.icon-back {
+  display: inline-flex;
+  align-items: center;
+}
+
+.custom-nav-title {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--text-primary);
+  font-size: var(--fs-body);
+  font-weight: 700;
+  pointer-events: none;
+}
+
 .view-scroll {
   flex: 1;
   min-height: 0;

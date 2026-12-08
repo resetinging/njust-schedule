@@ -21,6 +21,24 @@ module.exports = {
             children: [
               {
                 type: 'ActionCard',
+                id: 'services-operator-entry',
+                props: { icon: 'grid', title: '校园卡', tone: 'brand' },
+                events: { tap: { action: 'openTool', data: { page: 'services-operator' } } }
+              },
+              {
+                type: 'ActionCard',
+                id: 'services-consultation-entry',
+                props: { icon: 'clipboard', title: '考研保研', tone: 'success' },
+                events: { tap: { action: 'openTool', data: { page: 'services-consultation' } } }
+              },
+              {
+                type: 'ActionCard',
+                id: 'services-materials-entry',
+                props: { icon: 'book', title: '复习资料', tone: 'signal' },
+                events: { tap: { action: 'openTool', data: { page: 'services-materials' } } }
+              },
+              {
+                type: 'ActionCard',
                 id: 'exam-entry',
                 props: { icon: 'doc', title: '考试安排', tone: 'brand' },
                 events: { tap: { action: 'openFeature', data: { sub: 'exams' } } }
@@ -98,12 +116,6 @@ module.exports = {
                 id: 'library-entry',
                 props: { icon: 'book', title: '图书馆库存', tone: 'signal' },
                 events: { tap: { action: 'openTool', data: { page: 'library' } } }
-              },
-              {
-                type: 'ActionCard',
-                id: 'services-entry',
-                props: { icon: 'grid', title: '校园服务', tone: 'brand' },
-                events: { tap: { action: 'openTool', data: { page: 'services' } } }
               }
             ]
           }

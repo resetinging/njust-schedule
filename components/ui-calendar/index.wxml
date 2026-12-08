@@ -1,4 +1,4 @@
-<t-popup visible="{{visible}}" placement="bottom" close-on-overlay-click duration="{{280}}"
+<t-popup visible="{{visible}}" placement="bottom" close-on-overlay-click duration="{{380}}"
          bind:visible-change="onVisibleChange">
   <view class="calendar-sheet">
     <view class="calendar-caption">选择查询日期</view>

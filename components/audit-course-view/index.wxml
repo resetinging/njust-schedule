@@ -1,4 +1,14 @@
 <view class="container">
+  <view class="custom-nav">
+    <view class="custom-nav-inner">
+      <view class="custom-back tap" aria-label="返回" bindtap="goBack">
+        <view class="icon-back"><icon name="back" size="28" color="#6B7684" /></view>
+        <text>返回</text>
+      </view>
+      <text class="custom-nav-title">蹭课查询</text>
+    </view>
+  </view>
+
   <scroll-view class="view-scroll" scroll-y="{{suggestField ? false : true}}"
                enhanced show-scrollbar="{{false}}"
                lower-threshold="240" bindscrolltolower="onLoadMore">
@@ -259,7 +269,7 @@
   </scroll-view>
 
   <t-popup t-class="explorer-popup" visible="{{showQueryExplorer}}" placement="bottom"
-           duration="{{280}}" close-on-overlay-click
+           duration="{{380}}" close-on-overlay-click
            bind:visible-change="onQueryExplorerVisibleChange">
     <view class="explorer-sheet">
       <view class="explorer-head">
@@ -382,7 +392,7 @@
   </t-popup>
 
   <t-popup t-class="weekly-popup" visible="{{showWeekly}}" placement="bottom"
-           duration="{{280}}" close-on-overlay-click
+           duration="{{380}}" close-on-overlay-click
            bind:visible-change="onWeeklyVisibleChange">
     <view class="weekly-sheet">
       <view class="weekly-head">

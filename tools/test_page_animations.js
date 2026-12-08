@@ -31,8 +31,10 @@ assert.strictEqual(count(mainWxss, 'animation: tabPageIn'), 1, '切页入场只�
 // ── 2b. Q 弹质感：切页只由 main 一层负责，且保留轻微超调 ──
 const ds = read('styles/design-system.wxss')
 assert(ds.includes('--ease-bounce: cubic-bezier(.22, 1.2, .36, 1)'), '缺少 Q 弹缓动令牌 --ease-bounce')
-assert(/--motion-layer:\s*280ms/.test(ds), '缺少覆盖层时长令牌 --motion-layer: 280ms')
-assert(mainWxss.includes('animation: tabPageIn var(--motion-base) var(--ease-bounce)'), '切页入场应使用 Q 弹缓动')
+assert(/--motion-bounce:\s*300ms/.test(ds), '缺少 Q 弹时长令牌 --motion-bounce: 300ms')
+assert(/--motion-layer:\s*380ms/.test(ds), '缺少覆盖层时长令牌 --motion-layer: 380ms')
+assert(/--motion-sheet:\s*380ms/.test(ds), '缺少弹层时长令牌 --motion-sheet: 380ms')
+assert(mainWxss.includes('animation: tabPageIn var(--motion-bounce) var(--ease-bounce)'), '切页入场应使用 Q 弹缓动')
 assert(mainWxss.includes('translateY(-2rpx)') && mainWxss.includes('scale(1.002)'), '切页入场应保留轻微超调(-2rpx / 1.002)')
 const tabPageInBlock = (mainWxss.match(/\.tab-wrap\.is-active > schedule-view,[\s\S]*?@keyframes tabPageIn[\s\S]*?\n\}/) || [''])[0]
 assert(tabPageInBlock && !tabPageInBlock.includes('ease-out'), '切页入场不应误用 ease-out 缓动')
@@ -71,18 +73,19 @@ assert(mainJs.includes('_prepareProfileThenSwitch'), '我的首次挂载应先�
 assert(!/animation-delay/.test(mainWxss), 'main 不应有错峰延迟')
 assert(!/animation-delay/.test(scheduleWxss), '课表不应有错峰延迟')
 
-// ── 6. 功能页入场同样只有一层（main 内的页头）──
-assert(mainWxss.includes('.feat-page.is-active .feature-header'), '功能页入场应由页头承担')
-assert.strictEqual(count(mainWxss, 'animation: featureHeaderIn'), 1, '功能页入场只允许一处声明')
+// ── 6. 功能页入场同样只有一层（main 内的课业栏）──
+assert(mainWxss.includes('.feat-page.is-active .feature-toolbar'), '功能页入场应由课业栏承担')
+assert.strictEqual(count(mainWxss, 'animation: featureToolbarIn'), 1, '功能页入场只允许一处声明')
+assert(mainJs.includes('}, 380)'), '二级页关闭定时器应与 380ms 退场动画一致')
 
 // ── 7. 二级页运动只由 main 的 tool-layer 管理 ──
 assert(mainWxss.includes('.tool-layer'))
 assert(mainWxss.includes('is-closing'))
 assert(!scheduleWxss.includes('tool-layer') && !profileWxss.includes('tool-layer'), '子组件不应自建二级页层')
 
-// ── 7b. 二级页 Q 弹：44rpx 起步 + 280ms 回弹，进入/退出对称，仍只有 tool-layer 一层 ──
+// ── 7b. 二级页 Q 弹：44rpx 起步 + 380ms 回弹，进入/退出对称，仍只有 tool-layer 一层 ──
 assert.strictEqual(count(mainWxss, 'translateY(44rpx)'), 2, '二级页应从 44rpx 起步且进入/退出对称')
-assert(mainWxss.includes('transform var(--motion-layer) var(--ease-bounce)'), '二级页过渡应为 280ms + Q 弹缓动')
+assert(mainWxss.includes('transform var(--motion-layer) var(--ease-bounce)'), '二级页过渡应为 380ms + Q 弹缓动')
 assert(/\.tool-layer\.is-visible\s*\{[^}]*transform:\s*translateY\(0\)/.test(mainWxss), '二级页打开终点应为 translateY(0)')
 assert(!/translateY\(44rpx\)[^}]*animation/.test(mainWxss), '二级页不应同时使用 animation 与 transition')
 

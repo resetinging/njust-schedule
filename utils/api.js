@@ -22,9 +22,11 @@ const analytics = require('./api/analytics')
 const scheduleCustomization = require('./api/schedule-customization')
 const campusMaterials = require('./api/campus-materials')
 const mentors = require('./api/mentors')
+const splash = require('./api/splash')
 
 const api = Object.assign({}, core, auth, schedule, exams, grades, evalApi,
   feedback, settings, freeclass, gallery, library, refresh, study, subscribe, audit,
   campusServices, sync, analytics, scheduleCustomization, campusMaterials, mentors)
+Object.assign(api, splash)
 delete api.TOKEN_KEY   // 内部常量不对外暴露(保持旧版接口集合)
 module.exports = api

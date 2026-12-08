@@ -3,6 +3,7 @@
  * 不依赖微信运行时，用桩件验证 page-container 单例、关闭竞态和 Tab 切换。
  */
 const assert = require('assert')
+const fs = require('fs')
 const path = require('path')
 
 const ROOT = path.resolve(__dirname, '..')
@@ -31,6 +32,7 @@ global.Page = (config) => {
 }
 
 require(path.join(ROOT, 'pages', 'main', 'main.js'))
+const api = require(path.join(ROOT, 'utils', 'api'))
 
 function instantiate() {
   const page = Object.assign({}, pageConfig)
@@ -170,6 +172,49 @@ async function check(name, fn) {
     page.onTabTap(0)
     releaseActivation()
     assert.strictEqual(page.data.current, 0)
+  })
+
+  await check('开屏广告按配置展示并可通过按钮跳转', async () => {
+    const page = instantiate()
+    api.getSplash = () => Promise.resolve({
+      success: true,
+      splash: {
+        enabled: true,
+        image_path: '/api/splash/image?v=1',
+        button_text: '查看功能',
+        button_target: 'feature',
+        duration_seconds: 5
+      }
+    })
+    api.getSplashImageUrl = () => 'https://example.test/splash.png'
+    page._loadSplashAd()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.strictEqual(page.data.splash.visible, true)
+    assert.strictEqual(page.data.splash.buttonText, '查看功能')
+    assert.strictEqual(page.data.splash.remaining, 5)
+    page.onSplashEnter()
+    assert.strictEqual(page.data.splash.visible, false)
+    assert.strictEqual(page.data.current, 0)
+  })
+
+  await check('开屏广告图片失败或点击跳过时安全关闭', () => {
+    const page = instantiate()
+    page.setData({
+      splash: Object.assign({}, page.data.splash, { visible: true, remaining: 4 })
+    })
+    page.onSplashImageError()
+    assert.strictEqual(page.data.splash.visible, false)
+    page.setData({ splash: Object.assign({}, page.data.splash, { visible: true }) })
+    page.onSplashSkip()
+    assert.strictEqual(page.data.splash.visible, false)
+  })
+
+  await check('开屏广告结构与样式契约完整', () => {
+    const wxml = fs.readFileSync(path.join(ROOT, 'pages', 'main', 'main.wxml'), 'utf8')
+    const wxss = fs.readFileSync(path.join(ROOT, 'pages', 'main', 'main.wxss'), 'utf8')
+    assert.ok(wxml.includes('class="splash-ad"'))
+    assert.ok(wxml.includes('bindtap="onSplashSkip"') && wxml.includes('bindtap="onSplashEnter"'))
+    assert.ok(wxss.includes('.splash-ad-enter') && wxss.includes('z-index: 3000'))
   })
 
   console.log('\n导航状态机测试通过 [OK] ' + passed + '/' + passed)

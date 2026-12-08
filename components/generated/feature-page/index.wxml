@@ -2,6 +2,18 @@
   <view id="academic-section" class="ui-section">
     <view class="ui-section-title">课业</view>
     <view id="academic-grid" class="ui-grid ui-grid-2">
+      <view id="services-operator-entry" class="ui-action-card ui-tone-brand" bind:tap="onAction" data-action="openTool" data-page="services-operator">
+        <view class="ui-action-card-icon"><icon name="grid" size="36" color="#3157D5" /></view>
+        <view class="ui-action-card-title">校园卡</view>
+      </view>
+      <view id="services-consultation-entry" class="ui-action-card ui-tone-success" bind:tap="onAction" data-action="openTool" data-page="services-consultation">
+        <view class="ui-action-card-icon"><icon name="clipboard" size="36" color="#247B68" /></view>
+        <view class="ui-action-card-title">考研保研</view>
+      </view>
+      <view id="services-materials-entry" class="ui-action-card ui-tone-signal" bind:tap="onAction" data-action="openTool" data-page="services-materials">
+        <view class="ui-action-card-icon"><icon name="book" size="36" color="#A66A0B" /></view>
+        <view class="ui-action-card-title">复习资料</view>
+      </view>
       <view id="exam-entry" class="ui-action-card ui-tone-brand" bind:tap="onAction" data-action="openFeature" data-sub="exams">
         <view class="ui-action-card-icon"><icon name="doc" size="36" color="#3157D5" /></view>
         <view class="ui-action-card-title">考试安排</view>
@@ -35,6 +47,10 @@
         <view class="ui-action-card-icon"><icon name="user" size="36" color="#A66A0B" /></view>
         <view class="ui-action-card-title">教师课表</view>
       </view>
+      <view id="mentor-entry" class="ui-action-card ui-tone-brand" bind:tap="onAction" data-action="openTool" data-page="mentors">
+        <view class="ui-action-card-icon"><icon name="user" size="36" color="#3157D5" /></view>
+        <view class="ui-action-card-title">导师查询</view>
+      </view>
       <view id="gallery-entry" class="ui-action-card ui-tone-violet" bind:tap="onAction" data-action="openTool" data-page="gallery">
         <view class="ui-action-card-icon"><icon name="image" size="36" color="#6C63B8" /></view>
         <view class="ui-action-card-title">校园图鉴</view>
@@ -46,10 +62,6 @@
       <view id="library-entry" class="ui-action-card ui-tone-signal" bind:tap="onAction" data-action="openTool" data-page="library">
         <view class="ui-action-card-icon"><icon name="book" size="36" color="#A66A0B" /></view>
         <view class="ui-action-card-title">图书馆库存</view>
-      </view>
-      <view id="services-entry" class="ui-action-card ui-tone-brand" bind:tap="onAction" data-action="openTool" data-page="services">
-        <view class="ui-action-card-icon"><icon name="grid" size="36" color="#3157D5" /></view>
-        <view class="ui-action-card-title">校园服务</view>
       </view>
     </view>
   </view>

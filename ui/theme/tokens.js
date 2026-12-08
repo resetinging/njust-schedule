@@ -7,7 +7,7 @@
  * - 颜色：雾灰页面背景承托白色内容岛 + 品牌蓝少量强调 + 语义绿/琥珀/红区分状态
  * - 圆角：岛 32rpx、分组 24rpx、底部弹层 36rpx、短控件/底栏胶囊 999rpx
  * - 间距：8rpx 的倍数，页面边距 24rpx，岛内留白 24rpx
- * - 动效：按压 120ms、Tab 200ms、二级页/弹层 280ms，切页与弹层使用轻微 Q 弹
+ * - 动效：按压 120ms、普通反馈 200ms、Q 弹 300ms、二级页/弹层 380ms
  * 修改此处必须同步 design-system.wxss，否则 DSL 生成页面与业务页面会不一致。
  */
 const tokens = Object.freeze({
@@ -82,6 +82,7 @@ const tokens = Object.freeze({
     fast: '120ms',
     base: '200ms',
     slow: '260ms',
+    bounceDuration: '300ms',
     standard: 'cubic-bezier(.2,.7,.3,1)',
     out: 'cubic-bezier(0,0,.2,1)',
     spring: 'cubic-bezier(.2,.8,.3,1)',
@@ -146,6 +147,7 @@ function createCssVariables() {
     '--motion-fast': tokens.motion.fast,
     '--motion-base': tokens.motion.base,
     '--motion-slow': tokens.motion.slow,
+    '--motion-bounce': tokens.motion.bounceDuration,
     '--ease-standard': tokens.motion.standard,
     '--ease-bounce': tokens.motion.bounce,
     '--shadow-pop': tokens.shadow.popup

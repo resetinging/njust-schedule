@@ -88,10 +88,11 @@ const baseData = typeof componentConfig.data === 'function'
   ? componentConfig.data()
   : componentConfig.data
 
-function makeInstance() {
+function makeInstance(properties) {
   const events = []
   return Object.assign({}, componentConfig.methods, {
     events,
+    properties: properties || {},
     data: JSON.parse(JSON.stringify(baseData || {})),
     setData(patch) {
       Object.assign(this.data, patch || {})
@@ -131,10 +132,19 @@ function service(overrides) {
   const wxml = fs.readFileSync(path.join(ROOT, 'components', 'campus-services-view', 'index.wxml'), 'utf8')
   const wxss = fs.readFileSync(path.join(ROOT, 'components', 'campus-services-view', 'index.wxss'), 'utf8')
 
-  assert(mainWxml.includes('data-page="services"'), '功能页缺少校园服务入口')
+  for (const page of ['services-operator', 'services-consultation', 'services-materials']) {
+    assert(mainWxml.includes(`data-page="${page}"`), `功能页缺少 ${page} 入口`)
+  }
+  assert(!mainWxml.includes('data-page="services" bindtap'), '功能页不应再保留校园服务聚合入口')
   assert(mainWxml.includes('toolPage === \'services\''), '主页面缺少校园服务容器')
   assert(mainJs.includes("'services'"), '主页面路由缺少 services')
-  assert.strictEqual((wxml.match(/<t-popup/g) || []).length, 2, '服务与资料各一个弹层实例')
+  assert(mainWxml.includes('preset-category="operator"'), '校园卡应预设 operator 分类')
+  assert(mainWxml.includes('preset-category="consultation"'), '考研保研应预设 consultation 分类')
+  assert(mainWxml.includes('preset-category="materials"'), '复习资料应预设 materials 分类')
+  assert((mainWxml.match(/show-category-nav="\{\{false\}\}"/g) || []).length === 3,
+    '三个独立入口都应隐藏分类导航')
+  assert(wxml.includes('wx:if="{{showCategoryNav}}"'), '分类导航应受 showCategoryNav 控制')
+  assert.strictEqual((wxml.match(/<t-popup/g) || []).length, 3, '服务、资料与筛选各一个弹层实例')
   assert(!wxml.includes('page-container'), '不得新增 page-container')
   assert(wxml.includes('selectedService.contacts') && wxml.includes('contact-action-value'), '详情应支持复制多个管理员联系方式')
   assert(wxml.includes('materialContact.wechat') && wxml.includes('materialContact.qq'), '复习资料应同时展示微信和 QQ')
@@ -144,11 +154,29 @@ function service(overrides) {
   assert(wxss.includes('.material-contact-action.is-copied') && wxss.includes('.contact-action-copy.is-copied'), '复制成功后应使用统一状态样式')
   assert(!wxml.includes('selectedMaterial.collegeText') && !wxml.includes('selectedMaterial.majorText'), '资料详情顶部不应重复展示学院和专业摘要')
   assert(wxml.includes('selectedMaterial.college_tags') && wxml.includes('selectedMaterial.major_tags'), '资料详情正文应保留完整学院和专业标签')
+  assert(wxml.includes('material-original-price') && wxml.includes('material-discount-tag'),
+    '资料价格应支持划线原价和折扣标签')
   assert(wxml.includes('搜索学院') && wxml.includes('搜索专业'), '学院和专业标签应支持输入搜索')
-  assert(wxml.includes('onMaterialFacetTabTap') && wxml.includes('onMaterialFacetInput'), '学院和专业应使用统一筛选区和本地搜索')
-  assert(wxml.includes('onResetMaterialFilters') && wxml.includes('material-filter-count'), '筛选区应显示已选数量并支持重置')
-  assert(wxss.includes('.material-filter-panel') && wxss.includes('.material-filter-tab'), '统一筛选区应有独立标签样式')
-  assert(wxss.includes('.material-facet-search') && wxss.includes('.material-facet-empty'), '标签搜索和空态应有独立样式')
+  assert(wxml.includes('onMaterialDraftCollegeFilterInput') && wxml.includes('onMaterialDraftMajorFilterInput'),
+    '筛选抽屉中学院和专业应同时提供独立搜索栏')
+  assert(wxml.includes('material-filter-group') && wxml.includes('material-chip-grid'),
+    '学院和专业标签应分区完整换行展示，而不是藏在横向滚动中')
+  assert(!wxml.includes('material-chip-scroll') && !wxml.includes('material-filter-tab'),
+    '不应继续使用标签页或横向滚动筛选')
+  assert(wxml.includes('onResetMaterialDraftFilters') && wxml.includes('已选'),
+    '筛选抽屉应显示已选数量并支持重置草稿')
+  assert(wxml.includes('onOpenMaterialFilter') && wxml.includes('showMaterialFilterSheet') &&
+    wxml.includes('material-filter-sheet'), '学院和专业筛选应放在独立抽屉中')
+  assert(!wxml.includes('material-filter-sheet-sub'), '筛选抽屉标题下不应保留说明文字')
+  assert(wxml.includes('material-filter-sheet-apply-label') &&
+    wxml.includes('material-filter-sheet-count'), '应用筛选数量和按钮文案应使用独立元素对齐')
+  assert(/\.material-filter-sheet-count\s*\{[^}]*width:\s*36rpx[^}]*height:\s*36rpx[^}]*flex:\s*none/s.test(wxss),
+    '已选数量徽标应有固定尺寸且不参与伸缩')
+  assert(wxml.includes('materialSelectedChips') && wxml.includes('onRemoveMaterialFilter'),
+    '页面应显示可单独删除的已选筛选条件')
+  assert(wxss.includes('.material-filter-trigger') && wxss.includes('.material-selected-chip') &&
+    wxss.includes('.material-filter-sheet'), '筛选入口、已选胶囊和抽屉应有独立样式')
+  assert(wxss.includes('.material-chip-grid'), '标签应使用可以完整换行的网格布局')
   assert(wxml.includes('selectedService.isOperator') && wxml.includes('selectedService.offer_plans'), '电话卡应使用结构化套餐详情')
   assert(wxml.includes('phone-plan-list') && wxss.includes('.phone-plan-card'), '电话卡详情应有独立套餐卡片样式')
   assert(wxml.includes('selectedService.isConsultation') && wxml.includes('consult-list'), '保研考研应使用精简咨询详情')
@@ -172,11 +200,17 @@ function service(overrides) {
   const instance = makeInstance()
   assert.deepStrictEqual(
     instance.data.categories.map((item) => item.label),
-    ['校园卡', '考研', '保研', '期末复习'],
-    '分类顺序应为校园卡、考研、保研、期末复习'
+    ['校园卡', '考研保研', '复习资料'],
+    '分类顺序应为校园卡、考研保研、复习资料'
   )
   assert(!instance.data.categories.some((item) => item.label === '全部'), '不应保留全部栏')
   assert.strictEqual(instance.data.activeCategory, 'operator', '默认应进入校园卡分类')
+
+  const presetInstance = makeInstance({ presetCategory: 'consultation' })
+  componentConfig.lifetimes.attached.call(presetInstance)
+  assert.strictEqual(presetInstance.data.activeCategory, 'consultation', '预设分类应生效')
+  assert.strictEqual(presetInstance.data.title, '考研保研', '预设分类应同步页面标题')
+
   const normalService = instance._decorateService(service())
   assert.strictEqual(normalService.isOperator, false, '非电话卡服务继续使用通用详情')
   assert.strictEqual(normalService.contacts.length, 2, '其他校园服务也支持微信和 QQ 双联系方式')
@@ -207,8 +241,26 @@ function service(overrides) {
   })
   await new Promise((resolve) => setTimeout(resolve, 0))
   assert.strictEqual(instance.data.services.length, 1)
-  assert.strictEqual(instance.data.services[0].categoryLabel, '考研')
+  assert.strictEqual(instance.data.services[0].categoryLabel, '考研保研')
   assert.strictEqual(instance.data.services[0].validityText, '有效至 2026-12-31')
+
+  const consultationDeferred = deferred()
+  listResponses.push(consultationDeferred)
+  instance.onCategoryTap({ currentTarget: { dataset: { category: 'consultation' } } })
+  assert.strictEqual(instance.data.activeCategory, 'consultation')
+  assert.strictEqual(instance.data.title, '校园服务', '旧聚合页切换分类时不应改变导航标题')
+  assert.strictEqual(calls[calls.length - 1].options.category, 'consultation',
+    '考研保研应作为一个查询分组请求')
+  consultationDeferred.resolve({
+    success: true,
+    services: [service({ category: 'graduate', title: '保研咨询' })],
+    total: 1,
+    page: 1,
+    has_more: false
+  })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.strictEqual(instance.data.services[0].categoryLabel, '考研保研',
+    '保研分类在合并入口中应显示考研保研')
 
   const categoryDeferred = deferred()
   const metaDeferred = deferred()
@@ -241,47 +293,84 @@ function service(overrides) {
   })
   await new Promise((resolve) => setTimeout(resolve, 0))
   assert.strictEqual(instance.data.materials.length, 1)
-  assert.strictEqual(instance.data.materials[0].priceText, '10 元')
+  assert.strictEqual(instance.data.materials[0].priceText, '¥10.00')
   assert.strictEqual(instance.data.materialContact.wechat, 'material_wx')
   assert.strictEqual(instance.data.materialCollegeOptions.length, 2, '学院默认应展示全部选项')
   assert.strictEqual(instance.data.materialMajorOptions.length, 3, '专业默认应展示全部选项')
-  assert.strictEqual(instance.data.materialFacetTab, 'college', '筛选区默认应显示学院')
+
+  const discounted = instance._decorateMaterial({
+    id: 'mat-discount',
+    name: '折扣资料',
+    price_cents: 900,
+    original_price_cents: 1000,
+    discount_price_cents: 900,
+    college_tags: ['通用类'],
+    major_tags: []
+  })
+  assert.strictEqual(discounted.hasDiscount, true)
+  assert.strictEqual(discounted.originalPriceText, '¥10.00')
+  assert.strictEqual(discounted.priceText, '¥9.00')
+  assert.strictEqual(discounted.discountLabel, '9折')
 
   const materialListCallsBeforeFilter = calls.filter(call => call.name === 'material-list').length
-  instance.onMaterialFacetInput({ detail: { value: '自动' } })
-  assert.deepStrictEqual(instance.data.materialCollegeOptions.map(item => item.value), ['自动化学院'])
-  assert.strictEqual(calls.filter(call => call.name === 'material-list').length, materialListCallsBeforeFilter, '输入学院关键词不应立即请求资料')
+  instance.onOpenMaterialFilter()
+  assert.strictEqual(instance.data.showMaterialFilterSheet, true, '筛选应打开独立抽屉')
+  assert.strictEqual(instance.data.materialDraftCollegeOptions.length, 2)
+  assert.strictEqual(instance.data.materialDraftMajorOptions.length, 3)
 
-  instance.setData({ materialColleges: ['计算机科学与工程学院'] })
-  instance.onMaterialCollegeFilterInput({ detail: { value: '不存在的学院' } })
-  assert.deepStrictEqual(instance.data.materialCollegeOptions.map(item => item.value), ['计算机科学与工程学院'], '已选学院应在搜索时保持可见')
-  assert.strictEqual(instance.data.materialCollegeOptions[0].active, true)
-  instance.onClearMaterialCollegeFilter()
-  assert.strictEqual(instance.data.materialCollegeQuery, '')
-  assert.strictEqual(instance.data.materialCollegeOptions.length, 2)
+  instance.onMaterialDraftCollegeFilterInput({ detail: { value: '自动' } })
+  assert.deepStrictEqual(instance.data.materialDraftCollegeOptions.map(item => item.value), ['自动化学院'])
+  instance.onMaterialDraftCollegeTap({ currentTarget: { dataset: { value: '自动化学院' } } })
+  assert.deepStrictEqual(instance.data.materialDraftColleges, ['自动化学院'])
 
-  instance.onMaterialFacetTabTap({ currentTarget: { dataset: { tab: 'major' } } })
-  assert.strictEqual(instance.data.materialFacetTab, 'major')
-  instance.onMaterialFacetInput({ detail: { value: '软件' } })
-  assert.deepStrictEqual(instance.data.materialMajorOptions.map(item => item.value), ['软件工程'])
-  instance.onClearMaterialMajorFilter()
-  assert.strictEqual(instance.data.materialMajorQuery, '')
-  assert.strictEqual(instance.data.materialMajorOptions.length, 3)
+  instance.onMaterialDraftMajorFilterInput({ detail: { value: '软件' } })
+  assert.deepStrictEqual(instance.data.materialDraftMajorOptions.map(item => item.value), ['软件工程'])
+  assert.strictEqual(instance.data.materialDraftCollegeOptions.length, 1,
+    '专业搜索不应重置学院草稿条件')
+  instance.onMaterialDraftMajorTap({ currentTarget: { dataset: { value: '软件工程' } } })
+  assert.deepStrictEqual(instance.data.materialDraftMajors, ['软件工程'])
+  assert.strictEqual(calls.filter(call => call.name === 'material-list').length, materialListCallsBeforeFilter,
+    '抽屉内搜索和点选不应立即请求资料')
 
-  instance.setData({
-    materialColleges: ['计算机科学与工程学院'],
-    materialMajors: ['软件工程'],
-    materialCollegeQuery: '计算机',
-    materialMajorQuery: '软件'
+  const applyDeferred = deferred()
+  materialListResponses.push(applyDeferred)
+  instance.onApplyMaterialFilters()
+  assert.strictEqual(instance.data.showMaterialFilterSheet, false)
+  assert.deepStrictEqual(instance.data.materialColleges, ['自动化学院'])
+  assert.deepStrictEqual(instance.data.materialMajors, ['软件工程'])
+  assert.strictEqual(instance.data.materialSelectedChips.length, 2)
+  assert.strictEqual(calls[calls.length - 1].name, 'material-list', '应用筛选后应请求一次资料')
+  assert.ok(calls[calls.length - 1].options.colleges.includes('自动化学院'))
+  assert.ok(calls[calls.length - 1].options.majors.includes('软件工程'))
+  applyDeferred.resolve({
+    success: true,
+    materials: [{
+      id: 'mat-cs-compiler', name: '编译原理', price_cents: 1000,
+      college_tags: ['自动化学院'], major_tags: ['软件工程'], enabled: true
+    }],
+    total: 1,
+    has_more: false
   })
-  const resetDeferred = deferred()
-  materialListResponses.push(resetDeferred)
-  instance.onResetMaterialFilters()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+
+  const removeDeferred = deferred()
+  materialListResponses.push(removeDeferred)
+  instance.onRemoveMaterialFilter({
+    currentTarget: { dataset: { type: 'major', value: '软件工程' } }
+  })
+  assert.deepStrictEqual(instance.data.materialColleges, ['自动化学院'])
+  assert.deepStrictEqual(instance.data.materialMajors, [])
+  assert.strictEqual(instance.data.materialSelectedChips.length, 1)
+  removeDeferred.resolve({ success: true, materials: [], total: 0, has_more: false })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+
+  const clearDeferred = deferred()
+  materialListResponses.push(clearDeferred)
+  instance.onClearMaterialFilters()
   assert.deepStrictEqual(instance.data.materialColleges, [])
   assert.deepStrictEqual(instance.data.materialMajors, [])
-  assert.strictEqual(instance.data.materialCollegeQuery, '')
-  assert.strictEqual(instance.data.materialMajorQuery, '')
-  resetDeferred.resolve({
+  assert.strictEqual(instance.data.materialSelectedChips.length, 0)
+  clearDeferred.resolve({
     success: true,
     materials: [{
       id: 'mat-cs-compiler', name: '编译原理', price_cents: 1000,

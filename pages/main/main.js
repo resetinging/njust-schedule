@@ -13,6 +13,7 @@ const ann = require('../../utils/announcement')
 const storage = require('../../utils/storage')
 const font = require('../../utils/font')
 const analytics = require('../../utils/analytics')
+const api = require('../../utils/api')
 
 const MAIN_TITLE = '课表助手'
 const TOOL_TITLES = {
@@ -24,6 +25,9 @@ const TOOL_TITLES = {
   audit: '蹭课查询',
   library: '图书馆库存',
   services: '校园服务',
+  'services-operator': '校园卡',
+  'services-consultation': '考研保研',
+  'services-materials': '复习资料',
   notice: '信息中心'
 }
 
@@ -41,7 +45,15 @@ Page({
     visited: [true, false, false, false, false, false],  // 已挂载的常驻 Tab: 0=课表, 4=我的
 
     // 顶部公告条(long: 文本被单行截断, 显示"查看 ›"提示)
-    ann: { visible: false, unread: false, text: '', updated: '', long: false }
+    ann: { visible: false, unread: false, text: '', updated: '', long: false },
+
+    splash: {
+      visible: false,
+      imageUrl: '',
+      buttonText: '进入首页看看',
+      buttonTarget: 'schedule',
+      remaining: 5
+    }
   },
 
   onLoad(options) {
@@ -54,6 +66,7 @@ Page({
     this._route()
     // 拉取公告(有新公告则顶部横幅展示)
     this._loadAnnouncement(true)
+    this._loadSplashAd()
     // 订阅消息/外链落地: pages/main/main?feature=exams|eval|grades|credit → 直接打开对应假页
     if (options && options.feature) {
       const sub = String(options.feature)
@@ -98,11 +111,13 @@ Page({
     // 主页面被其他原生页覆盖时释放 page-container，避免多页面实例并存。
     this._cancelProfilePreparation()
     this._resetToolState()
+    this._closeSplashAd()
   },
 
   onUnload() {
     this._cancelProfilePreparation()
     this._resetToolState()
+    this._clearSplashTimer()
     if (this._toolSwitchTimer) clearTimeout(this._toolSwitchTimer)
     if (this._toolCloseTimer) clearTimeout(this._toolCloseTimer)
   },
@@ -113,6 +128,69 @@ Page({
       : (this.data.current === 1 ? 'schedule' : 'profile')
     analytics.pageView(page)
   },
+
+  _loadSplashAd() {
+    api.getSplash().then((res) => {
+      const item = res && res.success !== false && res.splash
+      if (!item || !item.enabled || !item.image_path) return
+      const duration = Math.max(3, Math.min(10, Number(item.duration_seconds) || 5))
+      const imageUrl = api.getSplashImageUrl(item.image_path)
+      if (!imageUrl) return
+      this.setData({
+        splash: {
+          visible: true,
+          imageUrl,
+          buttonText: String(item.button_text || '进入首页看看').slice(0, 20),
+          buttonTarget: String(item.button_target || 'schedule'),
+          remaining: duration
+        }
+      })
+      this._startSplashCountdown(duration)
+    }).catch(() => {})
+  },
+
+  _startSplashCountdown(duration) {
+    this._clearSplashTimer()
+    this._splashTimer = setInterval(() => {
+      const remaining = Math.max(0, Number(this.data.splash.remaining) - 1)
+      if (remaining <= 0) {
+        this._closeSplashAd()
+        return
+      }
+      this.setData({ splash: Object.assign({}, this.data.splash, { remaining }) })
+    }, 1000)
+  },
+
+  _clearSplashTimer() {
+    if (this._splashTimer) clearInterval(this._splashTimer)
+    this._splashTimer = null
+  },
+
+  _closeSplashAd() {
+    this._clearSplashTimer()
+    if (this.data.splash.visible) {
+      this.setData({ splash: Object.assign({}, this.data.splash, { visible: false }) })
+    }
+  },
+
+  onSplashSkip() {
+    this._closeSplashAd()
+  },
+
+  onSplashEnter() {
+    const target = this.data.splash.buttonTarget
+    const tab = target === 'feature' ? 0 : (target === 'profile' ? 2 : 1)
+    this._closeSplashAd()
+    if (tab !== this.data.current) {
+      this._applyTabTap(tab)
+    }
+  },
+
+  onSplashImageError() {
+    this._closeSplashAd()
+  },
+
+  onSplashNoop() {},
 
   /** 一级页底部弹层开关(课表/我的上报)：打开时隐藏浮动 TabBar，关闭后恢复 */
   onPopupState(e) {
@@ -316,7 +394,7 @@ Page({
    * 挂载后再查找组件实例激活; 找不到时短暂重试。
    */
   _openToolPage(page, toolId, mode) {
-    const allowed = ['notice', 'freeclass', 'classroom-schedule', 'teacher-schedule', 'mentors', 'gallery', 'audit', 'library', 'services', 'exams', 'eval', 'grades', 'credit']
+    const allowed = ['notice', 'freeclass', 'classroom-schedule', 'teacher-schedule', 'mentors', 'gallery', 'audit', 'library', 'services', 'services-operator', 'services-consultation', 'services-materials', 'exams', 'eval', 'grades', 'credit']
     if (allowed.indexOf(page) < 0 || this.data.toolVisible ||
         this.data.toolClosing || this.data.toolRendered) return
     analytics.pageView(page)
@@ -380,7 +458,7 @@ Page({
     this._toolCloseTimer = setTimeout(() => {
       this._toolCloseTimer = null
       this.onToolAfterLeave()
-    }, 280)
+    }, 380)
   },
 
   _resetToolState() {
@@ -405,6 +483,9 @@ Page({
       audit: 'toolAudit',
       library: 'toolLibrary',
       services: 'toolServices',
+      'services-operator': 'toolServices',
+      'services-consultation': 'toolServices',
+      'services-materials': 'toolServices',
       mentors: 'toolMentors',
       notice: 'toolNotice'
     }[page] || ''

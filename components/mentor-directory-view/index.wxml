@@ -1,7 +1,7 @@
 <view class="container {{embedded ? 'is-embedded' : ''}}">
   <view class="custom-nav" style="{{embedded ? 'padding-top:0;' : 'padding-top:' + statusBarHeight + 'px;'}}">
     <view class="custom-nav-inner"
-          style="{{embedded ? 'height:88rpx;' : 'height:' + navBarHeight + 'px;'}}padding-right:{{navRight}}px;">
+          style="{{embedded ? 'height:88rpx;' : 'height:' + navBarHeight + 'px;'}}padding-right:{{embedded ? 0 : navRight}}px;">
       <view class="custom-back tap" aria-label="返回" bindtap="onBack">
         <view class="icon-back"><icon name="back" size="28" color="#6B7684" /></view>
         <text>返回</text>

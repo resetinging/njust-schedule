@@ -3,16 +3,16 @@ const analytics = require('../../utils/analytics')
 
 const CATEGORIES = [
   { key: 'operator', label: '校园卡', icon: 'grid', tone: 'brand' },
-  { key: 'exam', label: '考研', icon: 'clipboard', tone: 'success' },
-  { key: 'graduate', label: '保研', icon: 'award', tone: 'violet' },
-  { key: 'materials', label: '期末复习', icon: 'book', tone: 'signal' }
+  { key: 'consultation', label: '考研保研', icon: 'clipboard', tone: 'success' },
+  { key: 'materials', label: '复习资料', icon: 'book', tone: 'signal' }
 ]
 
 const CATEGORY_MAP = {
   operator: { label: '校园卡', icon: 'grid', tone: 'brand' },
-  exam: { label: '考研', icon: 'clipboard', tone: 'success' },
-  graduate: { label: '保研', icon: 'award', tone: 'violet' },
-  materials: { label: '期末复习', icon: 'book', tone: 'signal' }
+  consultation: { label: '考研保研', icon: 'clipboard', tone: 'success' },
+  exam: { label: '考研保研', icon: 'clipboard', tone: 'success' },
+  graduate: { label: '考研保研', icon: 'clipboard', tone: 'success' },
+  materials: { label: '复习资料', icon: 'book', tone: 'signal' }
 }
 
 const CAMPUS_MAP = {
@@ -28,10 +28,13 @@ Component({
   options: { styleIsolation: 'apply-shared' },
 
   properties: {
-    embedded: { type: Boolean, value: true }
+    embedded: { type: Boolean, value: true },
+    presetCategory: { type: String, value: '' },
+    showCategoryNav: { type: Boolean, value: true }
   },
 
   data: {
+    title: '校园服务',
     categories: CATEGORIES,
     skeletonRows: [1, 2, 3],
     activeCategory: CATEGORIES[0].key,
@@ -52,14 +55,19 @@ Component({
     serviceDetailExpanded: false,
 
     materialQuery: '',
-    materialFacetTab: 'college',
-    materialCollegeQuery: '',
-    materialMajorQuery: '',
     materialColleges: [],
     materialMajors: [],
     materialCollegeOptions: [],
     materialMajorOptions: [],
     materialMajorTotal: 0,
+    materialSelectedChips: [],
+    showMaterialFilterSheet: false,
+    materialDraftColleges: [],
+    materialDraftMajors: [],
+    materialDraftCollegeQuery: '',
+    materialDraftMajorQuery: '',
+    materialDraftCollegeOptions: [],
+    materialDraftMajorOptions: [],
     materials: [],
     materialTotal: 0,
     materialPage: 1,
@@ -80,6 +88,11 @@ Component({
     attached() {
       this._listSeq = 0
       this._detailSeq = 0
+      const preset = String(this.properties && this.properties.presetCategory || '')
+      const category = CATEGORIES.find(item => item.key === preset)
+      if (category) {
+        this.setData({ activeCategory: category.key, title: category.label })
+      }
     },
     detached() {
       this._listSeq = (this._listSeq || 0) + 1
@@ -107,6 +120,7 @@ Component({
     onBack() {
       this._closeSheet()
       this.onCloseMaterialSheet()
+      this.onCloseMaterialFilter()
       this.triggerEvent('close')
     },
 
@@ -116,6 +130,7 @@ Component({
       this.setData({ activeCategory: category })
       this._closeSheet()
       this.onCloseMaterialSheet()
+      this.onCloseMaterialFilter()
       analytics.featureAction('services', 'services', {
         action: 'category',
         kind: category
@@ -272,7 +287,7 @@ Component({
     onMaterialInput(e) {
       this.setData({ materialQuery: String(e.detail.value || '') })
       if (this._materialTimer) clearTimeout(this._materialTimer)
-      this._materialTimer = setTimeout(() => this.loadCampusMaterials(true), 280)
+      this._materialTimer = setTimeout(() => this.loadCampusMaterials(true), 220)
     },
 
     onClearMaterialSearch() {
@@ -281,90 +296,101 @@ Component({
       this.loadCampusMaterials(true)
     },
 
-    onMaterialFacetTabTap(e) {
-      const tab = String(e.currentTarget.dataset.tab || 'college')
-      if (tab === 'major' && !this.data.materialMajorTotal) return
-      this.setData({ materialFacetTab: tab === 'major' ? 'major' : 'college' })
-    },
-
-    onMaterialFacetInput(e) {
-      if (this.data.materialFacetTab === 'major') {
-        this.onMaterialMajorFilterInput(e)
-        return
-      }
-      this.onMaterialCollegeFilterInput(e)
-    },
-
-    onClearMaterialFacetSearch() {
-      if (this.data.materialFacetTab === 'major') {
-        this.onClearMaterialMajorFilter()
-        return
-      }
-      this.onClearMaterialCollegeFilter()
-    },
-
-    onResetMaterialFilters() {
+    onOpenMaterialFilter() {
+      if (!this._materialCollegeAll) this.loadMaterialMeta()
+      const colleges = this.data.materialColleges.slice()
+      const majors = this.data.materialMajors.slice()
       this.setData({
-        materialCollegeQuery: '',
-        materialMajorQuery: '',
-        materialColleges: [],
-        materialMajors: [],
-        materialCollegeOptions: this._visibleMaterialOptions(
+        showMaterialFilterSheet: true,
+        materialDraftColleges: colleges,
+        materialDraftMajors: majors,
+        materialDraftCollegeQuery: '',
+        materialDraftMajorQuery: '',
+        materialDraftCollegeOptions: this._visibleMaterialOptions(
           this._materialCollegeAll || this.data.materialCollegeOptions,
+          '',
+          colleges
+        ),
+        materialDraftMajorOptions: this._visibleMaterialOptions(
+          this._materialMajorAll || this.data.materialMajorOptions,
+          '',
+          majors
+        )
+      })
+      this._syncPopupState(true)
+    },
+
+    onCloseMaterialFilter() {
+      if (!this.data.showMaterialFilterSheet) return
+      this.setData({ showMaterialFilterSheet: false })
+      this._syncPopupState(false)
+    },
+
+    onMaterialFilterVisibleChange(e) {
+      if (!(e && e.detail && e.detail.visible)) this.onCloseMaterialFilter()
+    },
+
+    onResetMaterialDraftFilters() {
+      this.setData({
+        materialDraftCollegeQuery: '',
+        materialDraftMajorQuery: '',
+        materialDraftColleges: [],
+        materialDraftMajors: [],
+        materialDraftCollegeOptions: this._visibleMaterialOptions(
+          this._materialCollegeAll || this.data.materialDraftCollegeOptions,
           '',
           []
         ),
-        materialMajorOptions: this._visibleMaterialOptions(
-          this._materialMajorAll || this.data.materialMajorOptions,
+        materialDraftMajorOptions: this._visibleMaterialOptions(
+          this._materialMajorAll || this.data.materialDraftMajorOptions,
           '',
           []
         )
       })
-      this.loadCampusMaterials(true)
     },
 
-    onMaterialCollegeFilterInput(e) {
+    onMaterialDraftCollegeFilterInput(e) {
       const query = String(e.detail.value || '')
       this.setData({
-        materialCollegeQuery: query,
-        materialCollegeOptions: this._visibleMaterialOptions(
-          this._materialCollegeAll || this.data.materialCollegeOptions,
+        materialDraftCollegeQuery: query,
+        materialDraftCollegeOptions: this._visibleMaterialOptions(
+          this._materialCollegeAll || this.data.materialDraftCollegeOptions,
           query,
-          this.data.materialColleges
+          this.data.materialDraftColleges
         )
       })
     },
 
-    onClearMaterialCollegeFilter() {
+    onClearMaterialDraftCollegeFilter() {
       this.setData({
-        materialCollegeQuery: '',
-        materialCollegeOptions: this._visibleMaterialOptions(
-          this._materialCollegeAll || this.data.materialCollegeOptions,
+        materialDraftCollegeQuery: '',
+        materialDraftCollegeOptions: this._visibleMaterialOptions(
+          this._materialCollegeAll || this.data.materialDraftCollegeOptions,
           '',
-          this.data.materialColleges
+          this.data.materialDraftColleges
         )
       })
     },
 
-    onMaterialMajorFilterInput(e) {
+    onMaterialDraftMajorFilterInput(e) {
       const query = String(e.detail.value || '')
       this.setData({
-        materialMajorQuery: query,
-        materialMajorOptions: this._visibleMaterialOptions(
-          this._materialMajorAll || this.data.materialMajorOptions,
+        materialDraftMajorQuery: query,
+        materialDraftMajorOptions: this._visibleMaterialOptions(
+          this._materialMajorAll || this.data.materialDraftMajorOptions,
           query,
-          this.data.materialMajors
+          this.data.materialDraftMajors
         )
       })
     },
 
-    onClearMaterialMajorFilter() {
+    onClearMaterialDraftMajorFilter() {
       this.setData({
-        materialMajorQuery: '',
-        materialMajorOptions: this._visibleMaterialOptions(
-          this._materialMajorAll || this.data.materialMajorOptions,
+        materialDraftMajorQuery: '',
+        materialDraftMajorOptions: this._visibleMaterialOptions(
+          this._materialMajorAll || this.data.materialDraftMajorOptions,
           '',
-          this.data.materialMajors
+          this.data.materialDraftMajors
         )
       })
     },
@@ -378,42 +404,101 @@ Component({
           return active || !needle || String(item.value || '').toLowerCase().indexOf(needle) >= 0
         })
         .map(item => Object.assign({}, item, { active: activeValues.includes(item.value) }))
+        .sort((left, right) => Number(right.active) - Number(left.active))
     },
 
-    onMaterialCollegeTap(e) {
+    onMaterialDraftCollegeTap(e) {
       const value = String(e.currentTarget.dataset.value || '')
       const selected = value
-        ? (this.data.materialColleges.includes(value)
-          ? this.data.materialColleges.filter(item => item !== value)
-          : this.data.materialColleges.concat(value))
+        ? (this.data.materialDraftColleges.includes(value)
+          ? this.data.materialDraftColleges.filter(item => item !== value)
+          : this.data.materialDraftColleges.concat(value))
         : []
       this.setData({
-        materialColleges: selected,
+        materialDraftColleges: selected,
+        materialDraftCollegeOptions: this._visibleMaterialOptions(
+          this._materialCollegeAll || this.data.materialDraftCollegeOptions,
+          this.data.materialDraftCollegeQuery,
+          selected
+        )
+      })
+    },
+
+    onMaterialDraftMajorTap(e) {
+      const value = String(e.currentTarget.dataset.value || '')
+      const selected = value
+        ? (this.data.materialDraftMajors.includes(value)
+          ? this.data.materialDraftMajors.filter(item => item !== value)
+          : this.data.materialDraftMajors.concat(value))
+        : []
+      this.setData({
+        materialDraftMajors: selected,
+        materialDraftMajorOptions: this._visibleMaterialOptions(
+          this._materialMajorAll || this.data.materialDraftMajorOptions,
+          this.data.materialDraftMajorQuery,
+          selected
+        )
+      })
+    },
+
+    onApplyMaterialFilters() {
+      const colleges = this.data.materialDraftColleges.slice()
+      const majors = this.data.materialDraftMajors.slice()
+      this.setData({
+        materialColleges: colleges,
+        materialMajors: majors,
+        materialSelectedChips: this._materialSelectedChips(colleges, majors),
         materialCollegeOptions: this._visibleMaterialOptions(
           this._materialCollegeAll || this.data.materialCollegeOptions,
-          this.data.materialCollegeQuery,
-          selected
-        )
+          '',
+          colleges
+        ),
+        materialMajorOptions: this._visibleMaterialOptions(
+          this._materialMajorAll || this.data.materialMajorOptions,
+          '',
+          majors
+        ),
+        showMaterialFilterSheet: false
+      })
+      this._syncPopupState(false)
+      this.loadCampusMaterials(true)
+    },
+
+    onRemoveMaterialFilter(e) {
+      const type = String(e.currentTarget.dataset.type || '')
+      const value = String(e.currentTarget.dataset.value || '')
+      const colleges = type === 'college'
+        ? this.data.materialColleges.filter(item => item !== value)
+        : this.data.materialColleges.slice()
+      const majors = type === 'major'
+        ? this.data.materialMajors.filter(item => item !== value)
+        : this.data.materialMajors.slice()
+      this.setData({
+        materialColleges: colleges,
+        materialMajors: majors,
+        materialSelectedChips: this._materialSelectedChips(colleges, majors)
       })
       this.loadCampusMaterials(true)
     },
 
-    onMaterialMajorTap(e) {
-      const value = String(e.currentTarget.dataset.value || '')
-      const selected = value
-        ? (this.data.materialMajors.includes(value)
-          ? this.data.materialMajors.filter(item => item !== value)
-          : this.data.materialMajors.concat(value))
-        : []
+    onClearMaterialFilters() {
       this.setData({
-        materialMajors: selected,
-        materialMajorOptions: this._visibleMaterialOptions(
-          this._materialMajorAll || this.data.materialMajorOptions,
-          this.data.materialMajorQuery,
-          selected
-        )
+        materialColleges: [],
+        materialMajors: [],
+        materialSelectedChips: []
       })
       this.loadCampusMaterials(true)
+    },
+
+    _materialSelectedChips(colleges, majors) {
+      return [
+        ...(colleges || []).map(value => ({
+          key: 'college:' + value, type: 'college', value, label: '学院 · ' + value
+        })),
+        ...(majors || []).map(value => ({
+          key: 'major:' + value, type: 'major', value, label: '专业 · ' + value
+        }))
+      ]
     },
 
     loadMaterialMeta() {
@@ -427,20 +512,30 @@ Component({
         }))
         this._materialCollegeAll = collegeOptions
         this._materialMajorAll = majorOptions
-        const facetTab = this.data.materialFacetTab === 'major' && !majorOptions.length
-          ? 'college'
-          : this.data.materialFacetTab
         this.setData({
-          materialFacetTab: facetTab,
+          materialSelectedChips: this._materialSelectedChips(
+            this.data.materialColleges,
+            this.data.materialMajors
+          ),
           materialCollegeOptions: this._visibleMaterialOptions(
             collegeOptions,
-            this.data.materialCollegeQuery,
+            '',
             this.data.materialColleges
           ),
           materialMajorOptions: this._visibleMaterialOptions(
             majorOptions,
-            this.data.materialMajorQuery,
+            '',
             this.data.materialMajors
+          ),
+          materialDraftCollegeOptions: this._visibleMaterialOptions(
+            collegeOptions,
+            this.data.materialDraftCollegeQuery,
+            this.data.materialDraftColleges
+          ),
+          materialDraftMajorOptions: this._visibleMaterialOptions(
+            majorOptions,
+            this.data.materialDraftMajorQuery,
+            this.data.materialDraftMajors
           ),
           materialMajorTotal: majorOptions.length,
           materialContact: res.contact || null
@@ -490,9 +585,24 @@ Component({
     },
 
     _decorateMaterial(item) {
-      const price = Number(item && item.price_cents || 0) / 100
+      const legacyPrice = Number(item && item.price_cents || 0)
+      const originalCents = Number(
+        item && item.original_price_cents !== undefined ? item.original_price_cents : legacyPrice
+      ) || 0
+      const discountCents = Number(
+        item && item.discount_price_cents !== undefined ? item.discount_price_cents : legacyPrice
+      ) || 0
+      const hasDiscount = originalCents > 0 && discountCents > 0 && discountCents < originalCents
+      const effectiveCents = hasDiscount ? discountCents : (originalCents || legacyPrice)
+      const formatPrice = cents => '¥' + (Number(cents || 0) / 100).toFixed(2)
+      const discountRate = hasDiscount
+        ? Number((discountCents / originalCents * 10).toFixed(1))
+        : 0
       return Object.assign({}, item, {
-        priceText: Number.isInteger(price) ? price + ' 元' : price.toFixed(2) + ' 元',
+        priceText: formatPrice(effectiveCents),
+        originalPriceText: formatPrice(originalCents || legacyPrice),
+        hasDiscount,
+        discountLabel: hasDiscount ? discountRate + '折' : '',
         collegeText: (item.college_tags || []).join(' / '),
         majorText: (item.major_tags || []).join(' / ')
       })

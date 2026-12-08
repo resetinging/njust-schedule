@@ -1,6 +1,18 @@
 <!-- 主页面: 主界面承载 3 个 Tab 视图(仅 tabBar 切页);
      横滑手势在课表页用于切换周次, 不再翻页 -->
 <view class="main-page {{fontClass}}">
+  <view wx:if="{{splash.visible}}" class="splash-ad" catchtouchmove="onSplashNoop">
+    <image class="splash-ad-image" src="{{splash.imageUrl}}" mode="aspectFill"
+           binderror="onSplashImageError" />
+    <view class="splash-ad-shade"></view>
+    <view class="splash-ad-skip tap" bindtap="onSplashSkip">{{splash.remaining}}s 跳过</view>
+    <view class="splash-ad-actions">
+      <view class="splash-ad-enter tap" bindtap="onSplashEnter">
+        <text>{{splash.buttonText}}</text>
+        <text class="splash-ad-enter-arrow">→</text>
+      </view>
+    </view>
+  </view>
 
   <!-- 顶部公告条: 有新公告(updated 未读)时展示, 查看后隐藏 -->
   <view class="ann-bar tap" wx:if="{{ann.visible}}" bindtap="onAnnTap">
@@ -19,50 +31,80 @@
     <!-- ① 功能页(一级) -->
     <view class="tab-wrap" hidden="{{current !== 0}}">
       <view class="feat-page {{current === 0 ? 'is-active' : ''}}">
-        <view class="feature-header">
-          <view class="feature-title-wrap">
-            <view class="feature-title-line">
-              <text class="feature-title">功能</text>
-              <text class="feature-partner-tag" wx:if="{{isPartner}}">验收</text>
+        <view class="feature-toolbar">
+          <text class="feature-section-title">课业</text>
+          <view class="feature-toolbar-actions">
+            <text class="feature-partner-tag" wx:if="{{isPartner}}">验收</text>
+            <view class="feature-notify tap" aria-label="打开信息中心" bindtap="onOpenNotice">
+              <icon name="megaphone" size="30" color="#20262D" />
+              <view class="feature-notify-dot" wx:if="{{ann.unread}}"></view>
             </view>
-          </view>
-          <view class="feature-notify tap" aria-label="打开信息中心" bindtap="onOpenNotice">
-            <icon name="megaphone" size="30" color="#20262D" />
-            <view class="feature-notify-dot" wx:if="{{ann.unread}}"></view>
           </view>
         </view>
 
-        <view class="feature-section-head">
-          <text class="feature-section-title">课业</text>
-        </view>
         <view class="feature-grid">
-          <view class="feature-tile tone-brand tap" data-sub="exams" bindtap="onOpenFeature">
+          <view class="feature-tile tone-brand tap" data-page="services-operator" bindtap="onOpenNavPage">
             <view class="feature-tile-top">
-              <view class="feature-icon"><icon name="doc" size="34" color="#3157D5" /></view>
+              <view class="feature-icon"><t-icon name="creditcard-filled" size="48rpx" color="#3157D5" /></view>
               <view class="feature-arrow"><icon name="next" size="22" color="#9AA4B0" /></view>
             </view>
-            <text class="feature-tile-name">考试安排</text>
+            <view class="feature-tile-copy">
+              <text class="feature-tile-name">校园卡</text>
+            </view>
+          </view>
+          <view class="feature-tile tone-success tap" data-page="services-consultation" bindtap="onOpenNavPage">
+            <view class="feature-tile-top">
+              <view class="feature-icon"><t-icon name="education-filled" size="48rpx" color="#247B68" /></view>
+              <view class="feature-arrow"><icon name="next" size="22" color="#9AA4B0" /></view>
+            </view>
+            <view class="feature-tile-copy">
+              <text class="feature-tile-name">考研保研</text>
+            </view>
+          </view>
+          <view class="feature-tile tone-signal tap" data-page="services-materials" bindtap="onOpenNavPage">
+            <view class="feature-tile-top">
+              <view class="feature-icon"><t-icon name="book-open-filled" size="48rpx" color="#A66A0B" /></view>
+              <view class="feature-arrow"><icon name="next" size="22" color="#9AA4B0" /></view>
+            </view>
+            <view class="feature-tile-copy">
+              <text class="feature-tile-name">复习资料</text>
+            </view>
+          </view>
+          <view class="feature-tile tone-brand tap" data-sub="exams" bindtap="onOpenFeature">
+            <view class="feature-tile-top">
+              <view class="feature-icon"><t-icon name="calendar-event-filled" size="48rpx" color="#3157D5" /></view>
+              <view class="feature-arrow"><icon name="next" size="22" color="#9AA4B0" /></view>
+            </view>
+            <view class="feature-tile-copy">
+              <text class="feature-tile-name">考试安排</text>
+            </view>
           </view>
           <view class="feature-tile tone-success tap" wx:if="{{!isGraduate}}" data-sub="eval" bindtap="onOpenFeature">
             <view class="feature-tile-top">
-              <view class="feature-icon"><icon name="clipboard" size="34" color="#247B68" /></view>
+              <view class="feature-icon"><t-icon name="file-edit-filled" size="48rpx" color="#247B68" /></view>
               <view class="feature-arrow"><icon name="next" size="22" color="#9AA4B0" /></view>
             </view>
-            <text class="feature-tile-name">教学评价</text>
+            <view class="feature-tile-copy">
+              <text class="feature-tile-name">教学评价</text>
+            </view>
           </view>
           <view class="feature-tile tone-signal tap" data-sub="grades" bindtap="onOpenFeature">
             <view class="feature-tile-top">
-              <view class="feature-icon"><icon name="chart" size="34" color="#A66A0B" /></view>
+              <view class="feature-icon"><t-icon name="chart-bar-filled" size="48rpx" color="#A66A0B" /></view>
               <view class="feature-arrow"><icon name="next" size="22" color="#9AA4B0" /></view>
             </view>
-            <text class="feature-tile-name">成绩查询</text>
+            <view class="feature-tile-copy">
+              <text class="feature-tile-name">成绩查询</text>
+            </view>
           </view>
           <view class="feature-tile tone-violet tap" data-sub="credit" bindtap="onOpenFeature">
             <view class="feature-tile-top">
-              <view class="feature-icon"><icon name="award" size="34" color="#6C63B8" /></view>
+              <view class="feature-icon"><t-icon name="certificate-1-filled" size="48rpx" color="#6C63B8" /></view>
               <view class="feature-arrow"><icon name="next" size="22" color="#9AA4B0" /></view>
             </view>
-            <text class="feature-tile-name">学分与已修</text>
+            <view class="feature-tile-copy">
+              <text class="feature-tile-name">学分与已修</text>
+            </view>
           </view>
         </view>
 
@@ -72,59 +114,66 @@
         <view class="feature-grid">
           <view class="feature-tile tone-brand tap" data-page="freeclass" bindtap="onOpenNavPage">
             <view class="feature-tile-top">
-              <view class="feature-icon"><icon name="building" size="34" color="#3157D5" /></view>
+              <view class="feature-icon"><t-icon name="building-1-filled" size="48rpx" color="#3157D5" /></view>
               <view class="feature-arrow"><icon name="next" size="22" color="#9AA4B0" /></view>
             </view>
-            <text class="feature-tile-name">空教室</text>
+            <view class="feature-tile-copy">
+              <text class="feature-tile-name">空教室</text>
+            </view>
           </view>
           <view class="feature-tile tone-violet tap" data-page="classroom-schedule" bindtap="onOpenNavPage">
             <view class="feature-tile-top">
-              <view class="feature-icon"><icon name="calendar" size="34" color="#6C63B8" /></view>
+              <view class="feature-icon"><t-icon name="calendar-1-filled" size="48rpx" color="#6C63B8" /></view>
               <view class="feature-arrow"><icon name="next" size="22" color="#9AA4B0" /></view>
             </view>
-            <text class="feature-tile-name">教室课表</text>
+            <view class="feature-tile-copy">
+              <text class="feature-tile-name">教室课表</text>
+            </view>
           </view>
           <view class="feature-tile tone-signal tap" data-page="teacher-schedule" bindtap="onOpenNavPage">
             <view class="feature-tile-top">
-              <view class="feature-icon"><icon name="user" size="34" color="#A66A0B" /></view>
+              <view class="feature-icon"><t-icon name="user-business-filled" size="48rpx" color="#A66A0B" /></view>
               <view class="feature-arrow"><icon name="next" size="22" color="#9AA4B0" /></view>
             </view>
-            <text class="feature-tile-name">教师课表</text>
+            <view class="feature-tile-copy">
+              <text class="feature-tile-name">教师课表</text>
+            </view>
           </view>
           <view class="feature-tile tone-brand tap" data-page="mentors" bindtap="onOpenNavPage">
             <view class="feature-tile-top">
-              <view class="feature-icon"><icon name="user" size="34" color="#3157D5" /></view>
+              <view class="feature-icon"><t-icon name="user-search-filled" size="48rpx" color="#3157D5" /></view>
               <view class="feature-arrow"><icon name="next" size="22" color="#9AA4B0" /></view>
             </view>
-            <text class="feature-tile-name">导师查询</text>
+            <view class="feature-tile-copy">
+              <text class="feature-tile-name">导师查询</text>
+            </view>
           </view>
           <view class="feature-tile tone-success tap" data-page="gallery" bindtap="onOpenNavPage">
             <view class="feature-tile-top">
-              <view class="feature-icon"><icon name="image" size="34" color="#247B68" /></view>
+              <view class="feature-icon"><t-icon name="image-filled" size="48rpx" color="#247B68" /></view>
               <view class="feature-arrow"><icon name="next" size="22" color="#9AA4B0" /></view>
             </view>
-            <text class="feature-tile-name">校园图鉴</text>
+            <view class="feature-tile-copy">
+              <text class="feature-tile-name">校园图鉴</text>
+            </view>
           </view>
           <view class="feature-tile tone-violet tap" data-page="audit" bindtap="onOpenNavPage">
             <view class="feature-tile-top">
-              <view class="feature-icon"><icon name="search" size="34" color="#6C63B8" /></view>
+              <view class="feature-icon"><t-icon name="course-filled" size="48rpx" color="#6C63B8" /></view>
               <view class="feature-arrow"><icon name="next" size="22" color="#9AA4B0" /></view>
             </view>
-            <text class="feature-tile-name">蹭课查询</text>
+            <view class="feature-tile-copy">
+              <text class="feature-tile-name">蹭课查询</text>
+            </view>
           </view>
           <view class="feature-tile tone-signal tap" data-page="library" bindtap="onOpenNavPage">
             <view class="feature-tile-top">
-              <view class="feature-icon"><icon name="book" size="34" color="#A66A0B" /></view>
+              <view class="feature-icon"><t-icon name="book-filled" size="48rpx" color="#A66A0B" /></view>
               <view class="feature-arrow"><icon name="next" size="22" color="#9AA4B0" /></view>
             </view>
-            <text class="feature-tile-name">图书馆库存</text>
-          </view>
-          <view class="feature-tile tone-brand tap" data-page="services" bindtap="onOpenNavPage">
-            <view class="feature-tile-top">
-              <view class="feature-icon"><icon name="grid" size="34" color="#3157D5" /></view>
-              <view class="feature-arrow"><icon name="next" size="22" color="#9AA4B0" /></view>
+            <view class="feature-tile-copy">
+              <text class="feature-tile-name">图书馆库存</text>
             </view>
-            <text class="feature-tile-name">校园服务</text>
           </view>
         </view>
 
@@ -198,7 +247,35 @@
                           bind:close="onToolClose"
                           bind:login="onToolLogin"
                           bind:popupstate="onPopupState" />
-    <view wx:elif="{{toolPage === 'exams' || toolPage === 'eval' || toolPage === 'grades' || toolPage === 'credit' || toolPage === 'audit'}}"
+    <campus-services-view wx:elif="{{toolPage === 'services-operator'}}"
+                          id="toolServices"
+                          embedded="{{true}}"
+                          preset-category="operator"
+                          show-category-nav="{{false}}"
+                          bind:close="onToolClose"
+                          bind:login="onToolLogin"
+                          bind:popupstate="onPopupState" />
+    <campus-services-view wx:elif="{{toolPage === 'services-consultation'}}"
+                          id="toolServices"
+                          embedded="{{true}}"
+                          preset-category="consultation"
+                          show-category-nav="{{false}}"
+                          bind:close="onToolClose"
+                          bind:login="onToolLogin"
+                          bind:popupstate="onPopupState" />
+    <campus-services-view wx:elif="{{toolPage === 'services-materials'}}"
+                          id="toolServices"
+                          embedded="{{true}}"
+                          preset-category="materials"
+                          show-category-nav="{{false}}"
+                          bind:close="onToolClose"
+                          bind:login="onToolLogin"
+                          bind:popupstate="onPopupState" />
+    <audit-course-view wx:elif="{{toolPage === 'audit'}}"
+                       id="toolAudit"
+                       bind:close="onToolClose"
+                       bind:favoritechange="onAuditFavoriteChange" />
+    <view wx:elif="{{toolPage === 'exams' || toolPage === 'eval' || toolPage === 'grades' || toolPage === 'credit'}}"
           class="subject-shell">
       <view class="sub-back tap" aria-label="返回功能" bindtap="onToolClose">
         <view class="icon-back"><icon name="back" size="28" color="#6B7684" /></view>
@@ -208,8 +285,6 @@
       <eval-view wx:elif="{{toolPage === 'eval'}}" id="toolEval" />
       <grades-view wx:elif="{{toolPage === 'grades'}}" id="toolGrades" />
       <credit-view wx:elif="{{toolPage === 'credit'}}" id="toolCredit" />
-      <audit-course-view wx:elif="{{toolPage === 'audit'}}" id="toolAudit"
-                         bind:favoritechange="onAuditFavoriteChange" />
     </view>
   </view>
 </view>

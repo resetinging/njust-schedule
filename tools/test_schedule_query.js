@@ -109,6 +109,7 @@ function makeInstance(mode) {
   const mainWxml = fs.readFileSync(path.join(ROOT, 'pages', 'main', 'main.wxml'), 'utf8')
   const mainJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'pages', 'main', 'main.json'), 'utf8'))
   const queryWxml = fs.readFileSync(path.join(ROOT, 'components', 'schedule-query-view', 'index.wxml'), 'utf8')
+  const queryWxss = fs.readFileSync(path.join(ROOT, 'components', 'schedule-query-view', 'index.wxss'), 'utf8')
   const queryJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'components', 'schedule-query-view', 'index.json'), 'utf8'))
   const freeclassWxml = fs.readFileSync(path.join(ROOT, 'components', 'freeclass-view', 'index.wxml'), 'utf8')
   assert.ok(mainWxml.includes('data-page="classroom-schedule"'))
@@ -118,6 +119,21 @@ function makeInstance(mode) {
     '教室模式不应继续保留周次下拉筛选')
   assert.ok(queryWxml.includes('class="field-grid is-single"'),
     '教室和教师查询都只保留名称输入条件')
+  assert(queryWxml.includes('padding-right:{{embedded ? 0 : navRight}}px'),
+    '内嵌查询页不应为微信胶囊预留右侧空白，刷新键应贴近右边缘')
+  assert(/\.nav-refresh\s*\{[^}]*width:\s*88rpx[^}]*height:\s*88rpx/s.test(queryWxss),
+    '刷新键应与返回键使用同一 88rpx 高度')
+  {
+    const labelIndex = queryWxml.indexOf('class="field-label"')
+    const searchIndex = queryWxml.indexOf('class="field-search"')
+    assert(labelIndex >= 0 && searchIndex > labelIndex,
+      '教师/教室字段名应位于搜索框外，并显示在搜索框上方')
+    assert(queryWxml.includes('class="field-block"') && !queryWxml.includes('class="field-card"'),
+      '字段容器应使用新结构，避免旧灰色卡片样式缓存命中')
+    assert(!queryWxml.includes('field-caption'), '字段名不应继续使用搜索框内标题')
+    assert(/\.field-search\s*\{[^}]*background:\s*var\(--bg-page\)/s.test(queryWxss),
+      '独立搜索框应保留原有浅色输入背景')
+  }
   assert.ok(queryWxml.includes('bindtap="onOpenWeekCalendar"'),
     '教师课表应提供日历入口')
   assert.ok(queryWxml.includes('bind:confirm="onCalendarConfirm"'),

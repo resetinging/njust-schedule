@@ -116,8 +116,9 @@ page {
   --motion-fast: 120ms;   /* 按压反馈 */
   --motion-base: 200ms;   /* 主 Tab 切换（Q 弹轻微超调） */
   --motion-slow: 260ms;   /* 二级页面 */
-  --motion-sheet: 280ms;  /* 底部弹层（TDesign popup 过渡与遮罩共用） */
-  --motion-layer: 280ms;  /* 二级页覆盖层进入/退出 */
+  --motion-bounce: 300ms; /* 切页与卡片释放的 Q 弹时长 */
+  --motion-sheet: 380ms;  /* 底部弹层（TDesign popup 过渡与遮罩共用） */
+  --motion-layer: 380ms;  /* 二级页覆盖层进入/退出 */
   --ease-standard: cubic-bezier(.2, .7, .3, 1);
   --ease-out: cubic-bezier(0, 0, .2, 1);
   --ease-spring: cubic-bezier(.2, .8, .3, 1);   /* 保留旧引用，无过冲 */

@@ -1,6 +1,6 @@
 /* ==========================================================================
    主页面外壳（Island）：三个一级视图（功能 / 课表 / 我的）+ 唯一的二级页运动管理者
-   - 入场动画只由「一层」负责：主 Tab 切换 200ms Q 弹，子组件不再叠一次整页进场
+   - 入场动画只由「一层」负责：主 Tab 切换 300ms Q 弹，子组件不再叠一次整页进场
    - 功能页保留 9 个入口（研究生隐藏教学评价时 8 个），课业 2 列 / 校园工具 2 列，
      全部等宽等高岛卡，末行单卡保持单列宽度、右侧自然留空（不跨列）
    ========================================================================== */
@@ -16,6 +16,93 @@
   overflow: hidden;
   color: var(--text-primary);
   background: var(--bg-page);
+}
+
+/* ==========================================================================
+   开屏广告：内容由后台提供，文字按钮与跳过键保持独立可读
+   ========================================================================== */
+.splash-ad {
+  position: fixed;
+  z-index: 3000;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
+  background: #081426;
+}
+
+.splash-ad-image {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.splash-ad-shade {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 42%;
+  background: linear-gradient(180deg, rgba(8, 20, 38, 0) 0%, rgba(8, 20, 38, .68) 58%, rgba(8, 20, 38, .9) 100%);
+  pointer-events: none;
+}
+
+.splash-ad-skip {
+  position: absolute;
+  top: calc(24rpx + env(safe-area-inset-top));
+  right: var(--space-page);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 128rpx;
+  height: 64rpx;
+  padding: 0 20rpx;
+  border: 1rpx solid rgba(255, 255, 255, .45);
+  border-radius: var(--radius-pill);
+  background: rgba(8, 20, 38, .56);
+  color: #FFFFFF;
+  font-size: var(--fs-cap);
+  font-weight: 600;
+}
+
+.splash-ad-actions {
+  position: absolute;
+  top: 83.7%;
+  right: 7.6%;
+  left: 7.6%;
+}
+
+.splash-ad-enter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 5.42%;
+  min-height: 80rpx;
+  max-height: 110rpx;
+  padding: 0 var(--space-lg);
+  gap: 14rpx;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: #321542;
+  color: #FFFFFF;
+  font-family: var(--font-display);
+  font-size: 34rpx;
+  font-weight: 700;
+  letter-spacing: 0;
+  box-shadow: 0 14rpx 36rpx rgba(0, 0, 0, .28);
+  box-sizing: border-box;
+}
+
+.splash-ad-enter-arrow {
+  color: #DFF04A;
+  font-size: 36rpx;
+  font-weight: 500;
 }
 
 /* TabBar 包裹层：不参与文档流，只负责按弹层状态隐藏/显示 */
@@ -51,13 +138,13 @@
   min-height: 0;
 }
 
-/* 主 Tab 切换：200ms 轻 Q 弹（中途轻微超调到 -2rpx / 1.002 再回落），
+/* 主 Tab 切换：300ms 轻 Q 弹（中途轻微超调到 -2rpx / 1.002 再回落），
    只由本层负责，子组件不再播整页进场，避免双层动画 */
 .tab-wrap.is-active > schedule-view,
 .tab-wrap.is-active > settings-view {
   /* 不用 both/fill 残留 transform：宿主一旦带 transform 会形成 stacking context，
    弹层内部再高的 z-index 也会被浮动底栏(z-index:999)盖住 */
-  animation: tabPageIn var(--motion-base) var(--ease-bounce) backwards;
+  animation: tabPageIn var(--motion-bounce) var(--ease-bounce) backwards;
 }
 
 @keyframes tabPageIn {
@@ -74,44 +161,33 @@
   height: 100%;
   overflow-y: auto;
   /* 功能页自己滚动：底部留白落在可滚内容尾部，不缩小可视区域 */
-  padding: 24rpx var(--space-page) calc(140rpx + env(safe-area-inset-bottom));
+  padding: 16rpx var(--space-page) calc(140rpx + env(safe-area-inset-bottom));
   background: var(--bg-page);
   box-sizing: border-box;
 }
 
-/* 单层入场：页头作为该页唯一的进场元素 */
-.feat-page.is-active .feature-header {
-  animation: featureHeaderIn var(--motion-base) var(--ease-out) both;
+/* 单层入场：课业栏作为该页唯一的进场元素 */
+.feat-page.is-active .feature-toolbar {
+  animation: featureToolbarIn var(--motion-base) var(--ease-out) both;
 }
 
-@keyframes featureHeaderIn {
+@keyframes featureToolbarIn {
   from { opacity: 0; transform: translateY(-6rpx); }
   to   { opacity: 1; transform: translateY(0); }
 }
 
-.feature-header {
+.feature-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   min-height: 72rpx;
-  margin-bottom: var(--space-md);
+  margin-bottom: var(--space-sm);
 }
 
-.feature-title-wrap {
-  min-width: 0;
-}
-
-.feature-title-line {
+.feature-toolbar-actions {
   display: flex;
   align-items: center;
-  gap: 10rpx;
-}
-
-.feature-title {
-  color: var(--text-primary);
-  font-size: var(--fs-page-title);
-  font-weight: 700;
-  line-height: 1.2;
+  gap: var(--space-xs);
 }
 
 .feature-partner-tag {
@@ -124,14 +200,14 @@
   line-height: 1.4;
 }
 
-/* 通知入口：88rpx 热区，方角轻量按钮，不再是装饰圆 */
+/* 通知入口与课业标题同排，避免独立页头占用首屏高度 */
 .feature-notify {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 88rpx;
-  height: 88rpx;
+  width: 72rpx;
+  height: 72rpx;
   border: none;
   border-radius: var(--radius-control);
   background: transparent;
@@ -143,8 +219,8 @@
 
 .feature-notify-dot {
   position: absolute;
-  top: 20rpx;
-  right: 22rpx;
+  top: 10rpx;
+  right: 12rpx;
   width: 12rpx;
   height: 12rpx;
   border: 2rpx solid var(--bg-page);
@@ -185,10 +261,10 @@
 .feature-tile {
   position: relative;
   display: flex;
-  min-height: 152rpx;
+  min-height: 164rpx;
   flex-direction: column;
   justify-content: space-between;
-  gap: var(--space-md);
+  gap: 12rpx;
   padding: 24rpx;
   overflow: hidden;
   border: none;
@@ -196,7 +272,7 @@
   background: var(--bg-card);
   box-shadow: var(--shadow-island);
   /* 按压缩放由基座 .tap 提供(.98)，这里只把释放过程改成 Q 弹缓动：有轻微回弹但不改布局 */
-  transition: transform var(--motion-base) var(--ease-bounce),
+  transition: transform var(--motion-bounce) var(--ease-bounce),
               background-color var(--motion-fast) var(--ease-standard),
               opacity var(--motion-fast) var(--ease-standard);
 }
@@ -207,30 +283,38 @@
   justify-content: space-between;
 }
 
-/* 统一图标容器：64rpx 方形容器 + 12rpx 圆角，四种色调只改底色 */
+/* 填充型语义图标 + 更大的软色底座，让入口先被识别再被阅读 */
 .feature-icon {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 64rpx;
-  height: 64rpx;
+  width: 84rpx;
+  height: 84rpx;
   border-radius: var(--radius-control);
   background: var(--bg-sunken);
+  box-shadow: inset 0 0 0 1rpx rgba(255, 255, 255, .94),
+              0 7rpx 18rpx rgba(20, 28, 36, .06);
+  transition: opacity var(--motion-fast) var(--ease-standard);
 }
 
 .feature-arrow {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 32rpx;
-  height: 32rpx;
-  opacity: .7;
+  width: 36rpx;
+  height: 36rpx;
+  margin-top: 4rpx;
+  opacity: .58;
+}
+
+.feature-tile-copy {
+  min-width: 0;
 }
 
 .feature-tile-name {
   color: var(--text-primary);
-  font-size: var(--fs-body);
-  font-weight: 600;
+  font-size: 30rpx;
+  font-weight: 700;
   line-height: 1.35;
 }
 
@@ -250,7 +334,7 @@
 }
 
 .feature-tile:active .feature-icon {
-  background: var(--bg-sunken);
+  opacity: .82;
 }
 
 .feature-tile:active .feature-arrow {
@@ -356,7 +440,7 @@
   overflow: hidden;
   background: var(--bg-page);
   opacity: 0;
-  /* 回到原 Q 弹手感：自下而上 44rpx 起步，280ms 轻微回弹；仍由本层独占 */
+  /* 回到原 Q 弹手感：自下而上 44rpx 起步，380ms 轻微回弹；仍由本层独占 */
   transform: translateY(44rpx);
   visibility: hidden;
   pointer-events: none;
@@ -384,8 +468,7 @@
 .subject-shell > exams-view,
 .subject-shell > eval-view,
 .subject-shell > grades-view,
-.subject-shell > credit-view,
-.subject-shell > audit-course-view {
+.subject-shell > credit-view {
   min-height: 0;
   flex: 1;
 }
@@ -393,15 +476,20 @@
 .subject-shell > exams-view .container,
 .subject-shell > eval-view .container,
 .subject-shell > grades-view .container,
-.subject-shell > credit-view .container,
-.subject-shell > audit-course-view .container {
+.subject-shell > credit-view .container {
   height: 100%;
   min-height: 0;
 }
 
-.tool-layer > campus-services-view {
+.tool-layer > campus-services-view,
+.tool-layer > audit-course-view {
   display: block;
   width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.tool-layer > audit-course-view .container {
   height: 100%;
   min-height: 0;
 }
@@ -448,13 +536,13 @@
   }
 
   .feature-tile {
-    min-height: 136rpx;
+    min-height: 150rpx;
     padding: var(--space-md);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .feat-page.is-active .feature-header,
+  .feat-page.is-active .feature-toolbar,
   .tab-wrap.is-active > schedule-view,
   .tab-wrap.is-active > settings-view {
     animation: none;

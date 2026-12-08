@@ -831,6 +831,23 @@ function makeInstance() {
       assert.ok(fs.existsSync(path.join(ROOT, 'static', 'icons', name)), name)
     })
   })
+  await check('蹭课页使用统一二级导航返回栏', () => {
+    const mainWxml = fs.readFileSync(path.join(ROOT, 'pages', 'main', 'main.wxml'), 'utf8')
+    const auditWxml = fs.readFileSync(
+      path.join(ROOT, 'components', 'audit-course-view', 'index.wxml'), 'utf8')
+    const auditWxss = fs.readFileSync(
+      path.join(ROOT, 'components', 'audit-course-view', 'index.wxss'), 'utf8')
+    const auditJs = fs.readFileSync(
+      path.join(ROOT, 'components', 'audit-course-view', 'index.js'), 'utf8')
+    assert.ok(mainWxml.includes("<audit-course-view wx:elif=\"{{toolPage === 'audit'}}\""),
+      '蹭课页应直接挂载在统一工具层')
+    assert.ok(auditWxml.includes('class="custom-nav"') &&
+      auditWxml.includes('class="custom-back tap"'), '蹭课页应使用统一顶部返回栏')
+    assert.ok(auditWxss.includes('.custom-nav-inner') &&
+      /\.custom-nav-inner\s*\{[^}]*height:\s*88rpx/s.test(auditWxss),
+      '返回栏应与教室/教师查询保持 88rpx 高度')
+    assert.ok(auditJs.includes("this.triggerEvent('close')"), '返回键应关闭统一工具层')
+  })
   await check('灰色图标不会请求缺失资源', () => {
     const ico = loadIconContract()
     ;['search', 'building', 'calendar', 'megaphone'].forEach(name => {

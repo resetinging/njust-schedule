@@ -95,7 +95,7 @@
 
   <!-- ============ 逐册馆藏弹层（点击书目后按需请求） ============ -->
   <t-popup t-class="library-popup" visible="{{showDetail}}" placement="bottom"
-           duration="{{280}}" close-on-overlay-click
+           duration="{{380}}" close-on-overlay-click
            bind:visible-change="onDetailVisibleChange">
     <view class="detail-sheet" wx:if="{{detailRecord}}">
       <view class="detail-head">

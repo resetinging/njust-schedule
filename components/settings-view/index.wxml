@@ -235,7 +235,7 @@
   <!-- 问题反馈底部面板 -->
   <!-- ============================================================ -->
   <t-popup t-class="settings-popup" visible="{{showFeedback}}" placement="bottom"
-           duration="{{280}}" close-on-overlay-click
+           duration="{{380}}" close-on-overlay-click
            bind:visible-change="onFeedbackVisibleChange">
     <view class="fb-card">
       <view class="fb-head">
@@ -267,7 +267,7 @@
   <!-- 我的反馈面板: 查看官方回复(有新回复时入口带小红点) -->
   <!-- ============================================================ -->
   <t-popup t-class="settings-popup" visible="{{showMyFeedback}}" placement="bottom"
-           duration="{{280}}" close-on-overlay-click
+           duration="{{380}}" close-on-overlay-click
            bind:visible-change="onMyFeedbackVisibleChange">
     <view class="fb-card">
       <view class="fb-head">
@@ -307,7 +307,7 @@
   <!-- 常用链接面板(点击复制; 小程序无法直接打开外部网页) -->
   <!-- ============================================================ -->
   <t-popup t-class="settings-popup" visible="{{showLinks}}" placement="bottom"
-           duration="{{280}}" close-on-overlay-click
+           duration="{{380}}" close-on-overlay-click
            bind:visible-change="onLinksVisibleChange">
     <view class="fb-card">
       <view class="fb-head">
@@ -340,7 +340,7 @@
 
   <!-- 消息提醒管理面板: 考试/成绩分别授权，额度独立 -->
   <t-popup t-class="settings-popup" visible="{{showSubscriptions}}" placement="bottom"
-           duration="{{280}}" close-on-overlay-click
+           duration="{{380}}" close-on-overlay-click
            bind:visible-change="onSubscriptionsVisibleChange">
     <view class="fb-card sub-card">
       <view class="fb-head">
@@ -363,7 +363,7 @@
   </t-popup>
 
   <t-popup t-class="settings-popup" visible="{{showExportCalendar}}" placement="bottom"
-           duration="{{280}}" close-on-overlay-click
+           duration="{{380}}" close-on-overlay-click
            bind:visible-change="onExportCalendarVisibleChange">
     <view class="export-sheet">
       <view class="export-head">
@@ -403,7 +403,7 @@
 
   <!-- 赞赏支持面板: 显示赞赏码(长按可保存/识别, 点击可放大) -->
   <t-popup t-class="settings-popup" visible="{{showAppreciate}}" placement="bottom"
-           duration="{{280}}" close-on-overlay-click
+           duration="{{380}}" close-on-overlay-click
            bind:visible-change="onAppreciateVisibleChange">
     <view class="fb-card appreciate-card">
       <view class="fb-head">

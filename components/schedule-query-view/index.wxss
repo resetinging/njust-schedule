@@ -68,8 +68,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 80rpx;
-  height: 80rpx;
+  width: 88rpx;
+  height: 88rpx;
   margin-left: auto;
 }
 
@@ -86,29 +86,34 @@
   gap: var(--space-md);
 }
 
-.field-card {
+.field-block {
   flex: 1;
   min-width: 0;
-  min-height: 132rpx;
-  padding: var(--space-sm) var(--space-md);
+}
+
+.field-label {
+  display: block;
+  margin-bottom: var(--space-sm);
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--fs-cap);
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.field-search {
+  min-height: 96rpx;
+  padding: 0 var(--space-md);
   border: var(--bw-card) solid var(--line);
   border-radius: var(--radius-card);
   background: var(--bg-page);
   box-sizing: border-box;
 }
 
-.field-grid.is-single .field-card {
+.field-grid.is-single .field-block {
   flex: 1;
-}
-
-.field-caption {
-  display: block;
-  overflow: hidden;
-  color: var(--text-muted);
-  font-size: var(--fs-cap);
-  line-height: 1.3;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .field-main {
@@ -116,7 +121,7 @@
   align-items: center;
   gap: var(--space-xs);
   min-width: 0;
-  margin-top: var(--space-sm);
+  min-height: 96rpx;
 }
 
 .field-icon {

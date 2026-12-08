@@ -324,62 +324,180 @@
   justify-content: center;
 }
 
-.material-filter-panel {
+.material-filter-bar {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
   margin-top: var(--space-md);
-  padding: var(--space-md);
-  border: 1rpx solid #E4ECF5;
-  border-radius: var(--radius-island);
-  background: #F8FBFE;
 }
 
-.material-filter-top {
+.material-filter-trigger {
+  min-height: 58rpx;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8rpx;
+  padding: 0 18rpx;
+  color: var(--primary-strong);
+  background: var(--primary-soft);
+  border: 1rpx solid var(--primary-line);
+  border-radius: var(--radius-pill);
+  font-size: 23rpx;
+  font-weight: 700;
+}
+
+.material-filter-badge {
+  min-width: 30rpx;
+  height: 30rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 7rpx;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: #FFFFFF;
+  font-family: var(--font-num);
+  font-size: 18rpx;
+  line-height: 1;
+}
+
+.material-selected-filters {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8rpx;
+}
+
+.material-selected-chip {
+  min-height: 48rpx;
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 0 12rpx 0 16rpx;
+  color: var(--primary-strong);
+  background: var(--bg-card);
+  border: 1rpx solid var(--primary-line);
+  border-radius: var(--radius-pill);
+  font-size: 21rpx;
+}
+
+.material-filter-clear {
+  min-height: 44rpx;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 10rpx;
+  color: var(--text-muted);
+  font-size: 21rpx;
+}
+
+.material-filter-sheet {
+  display: flex;
+  max-height: 82vh;
+  flex-direction: column;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--bg-card);
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+}
+
+.material-filter-sheet-head {
+  flex: none;
+}
+
+.material-filter-sheet-scroll {
+  flex: 1;
+  min-height: 0;
+  max-height: calc(82vh - 250rpx - env(safe-area-inset-bottom));
+  padding: 0 var(--space-page);
+  box-sizing: border-box;
+}
+
+.material-filter-sheet-footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-md) var(--space-page);
+  border-top: 1rpx solid var(--line-soft);
+}
+
+.material-filter-sheet-reset {
+  min-height: 80rpx;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  background: var(--bg-sunken);
+  border-radius: var(--radius-control);
+  font-size: var(--fs-sub);
+  font-weight: 700;
+}
+
+.material-filter-sheet-apply {
+  height: 80rpx;
+  display: flex;
+  flex: 2;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  padding: 0 24rpx;
+  color: #FFFFFF;
+  background: var(--primary);
+  border-radius: var(--radius-control);
+  font-size: var(--fs-sub);
+  font-weight: 700;
+  line-height: 1;
+  box-sizing: border-box;
+}
+
+.material-filter-sheet-apply-label {
+  line-height: 1;
+}
+
+.material-filter-sheet-count {
+  width: 36rpx;
+  height: 36rpx;
+  min-width: 36rpx;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, .2);
+  font-family: var(--font-num);
+  font-size: 18rpx;
+  line-height: 36rpx;
+  text-align: center;
+}
+
+.material-filter-group {
+  margin-top: 14rpx;
+}
+
+.material-filter-group-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
 }
 
-.material-filter-tabs {
-  display: inline-flex;
-  align-items: center;
-  gap: 4rpx;
-  padding: 4rpx;
-  border-radius: var(--radius-pill);
-  background: var(--bg-sunken);
-}
-
-.material-filter-tab {
-  min-height: 52rpx;
-  display: inline-flex;
-  align-items: center;
-  gap: 8rpx;
-  padding: 0 20rpx;
-  color: var(--text-muted);
-  border-radius: var(--radius-pill);
+.material-filter-group-title {
+  color: var(--text-secondary);
   font-size: 23rpx;
-  font-weight: 600;
+  font-weight: 700;
 }
 
-.material-filter-tab.is-active {
-  color: var(--primary-strong);
-  background: var(--bg-card);
-  box-shadow: 0 3rpx 10rpx rgba(31, 62, 96, 0.08);
+.material-filter-group-meta {
+  color: var(--text-hint);
+  font-size: 20rpx;
 }
 
-.material-filter-count {
-  min-width: 28rpx;
-  height: 28rpx;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 7rpx;
-  box-sizing: border-box;
-  color: var(--primary-strong);
-  background: var(--primary-soft);
-  border-radius: var(--radius-pill);
-  font-family: var(--font-num);
-  font-size: 18rpx;
-  line-height: 1;
+.material-filter-divider {
+  height: 1rpx;
+  margin: 18rpx 0 2rpx;
+  background: var(--line-soft);
 }
 
 .material-filter-reset {
@@ -429,23 +547,18 @@
   font-size: 21rpx;
 }
 
-.material-chip-scroll {
-  width: 100%;
-  white-space: nowrap;
+.material-chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
   margin-top: 12rpx;
 }
 
-.material-chip-row {
-  display: inline-flex;
-  gap: 10rpx;
-  min-width: 100%;
-}
-
 .material-chip {
-  height: 58rpx;
+  min-height: 54rpx;
   display: inline-flex;
   align-items: center;
-  padding: 0 22rpx;
+  padding: 0 18rpx;
   color: var(--text-secondary);
   background: var(--bg-card);
   border: 1rpx solid var(--line);
@@ -582,6 +695,54 @@
   font-variant-numeric: tabular-nums;
 }
 
+.material-price-group {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2rpx;
+}
+
+.material-sale-line {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+
+.material-original-price {
+  color: var(--text-hint);
+  font-family: var(--font-num);
+  font-size: 21rpx;
+  font-variant-numeric: tabular-nums;
+  text-decoration: line-through;
+}
+
+.material-price.is-sale,
+.material-price-value.is-sale {
+  color: var(--danger);
+}
+
+.material-discount-tag {
+  min-height: 32rpx;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8rpx;
+  color: var(--danger);
+  border: 1rpx solid rgba(184, 71, 80, .34);
+  border-radius: 6rpx;
+  background: var(--danger-soft);
+  font-size: 19rpx;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.material-discount-tag.is-detail {
+  min-height: 38rpx;
+  padding: 0 10rpx;
+  border-radius: 8rpx;
+  font-size: 21rpx;
+}
+
 .material-arrow {
   width: 40rpx;
   display: flex;
@@ -605,8 +766,22 @@
   background: var(--signal-soft);
 }
 
+.material-price-hero.is-discounted {
+  background: var(--danger-soft);
+}
+
+.material-price-detail-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12rpx;
+  margin-top: 4rpx;
+}
+
+.material-original-price.is-detail {
+  font-size: 25rpx;
+}
+
 .material-price-value {
-  display: block;
   color: var(--signal);
   font-family: var(--font-num);
   font-size: 54rpx;

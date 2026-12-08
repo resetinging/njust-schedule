@@ -441,7 +441,12 @@ Component({
     async _loadScheduleCustomizations() {
       if (this._loadingScheduleCustomizations) return this._loadingScheduleCustomizations
       const semester = this.data.semester || storage.getSemester()
-      if (!semester || !storage.hasSession()) return null
+      if (!semester) return null
+      const app = getApp()
+      if (app && typeof app.waitForSessionReady === 'function') {
+        await app.waitForSessionReady()
+      }
+      if (!storage.hasSession()) return null
       this._loadingScheduleCustomizations = (async () => {
         try {
           if (this._customizationDirty) {

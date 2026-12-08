@@ -147,7 +147,7 @@
 
   <!-- 课程详情底部面板 -->
   <t-popup t-class="schedule-popup" visible="{{showDetail}}" placement="bottom"
-           duration="{{280}}" close-on-overlay-click
+           duration="{{380}}" close-on-overlay-click
            bind:visible-change="onDetailVisibleChange">
     <view class="modal-card">
       <view class="modal-title">
@@ -201,7 +201,7 @@
   <!-- 自定义课程添加/编辑面板(遮罩点击不关闭, 防误触丢失输入) -->
   <!-- ============================================================ -->
   <t-popup t-class="schedule-popup" visible="{{showCustomForm}}" placement="bottom"
-           duration="{{280}}" close-on-overlay-click="{{false}}"
+           duration="{{380}}" close-on-overlay-click="{{false}}"
            bind:visible-change="onCustomFormVisibleChange">
     <view class="modal-card cu-card">
       <view class="modal-title">{{formTitle}}</view>
