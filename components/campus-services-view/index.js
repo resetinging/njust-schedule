@@ -68,10 +68,12 @@ Component({
     materialLoaded: false,
     materialError: '',
     materialContact: null,
+    copiedMaterialContact: '',
     showMaterialSheet: false,
     selectedMaterial: null,
     materialDetailLoading: false,
-    materialDetailError: ''
+    materialDetailError: '',
+    copiedServiceContact: ''
   },
 
   lifetimes: {
@@ -85,6 +87,8 @@ Component({
       this._materialSeq = (this._materialSeq || 0) + 1
       this._materialDetailSeq = (this._materialDetailSeq || 0) + 1
       if (this._materialTimer) clearTimeout(this._materialTimer)
+      if (this._materialCopyTimer) clearTimeout(this._materialCopyTimer)
+      if (this._serviceCopyTimer) clearTimeout(this._serviceCopyTimer)
     }
   },
 
@@ -532,6 +536,7 @@ Component({
       if (!this.data.showMaterialSheet) return
       this._materialDetailSeq = (this._materialDetailSeq || 0) + 1
       this.setData({ showMaterialSheet: false, materialDetailLoading: false, materialDetailError: '' })
+      this._clearContactCopied('copiedMaterialContact', '_materialCopyTimer')
       this._syncPopupState(false)
     },
 
@@ -546,6 +551,7 @@ Component({
       if (!value) return
       wx.setClipboardData({
         data: value,
+        success: () => this._markContactCopied('copiedMaterialContact', '_materialCopyTimer', type || 'wechat'),
         fail: () => wx.showToast({ title: '复制失败', icon: 'none' })
       })
       analytics.featureAction('services', 'services', {
@@ -619,6 +625,7 @@ Component({
         detailError: '',
         serviceDetailExpanded: false
       })
+      this._clearContactCopied('copiedServiceContact', '_serviceCopyTimer')
       this._syncPopupState(false)
     },
 
@@ -640,6 +647,7 @@ Component({
       }
       wx.setClipboardData({
         data: value,
+        success: () => this._markContactCopied('copiedServiceContact', '_serviceCopyTimer', contact.type || 'unknown'),
         fail: () => {
           wx.showToast({ title: '复制失败，请长按号码复制', icon: 'none' })
         }
@@ -648,6 +656,31 @@ Component({
         action: 'contact_copy',
         kind: contact.type || 'unknown'
       })
+    },
+
+    _markContactCopied(field, timerKey, type) {
+      const patch = {}
+      patch[field] = type
+      this.setData(patch)
+      if (this[timerKey]) clearTimeout(this[timerKey])
+      this[timerKey] = setTimeout(() => {
+        const reset = {}
+        reset[field] = ''
+        this.setData(reset)
+        this[timerKey] = null
+      }, 1200)
+    },
+
+    _clearContactCopied(field, timerKey) {
+      if (this[timerKey]) {
+        clearTimeout(this[timerKey])
+        this[timerKey] = null
+      }
+      if (this.data[field]) {
+        const patch = {}
+        patch[field] = ''
+        this.setData(patch)
+      }
     },
 
     onToggleServiceDetail() {

@@ -13,6 +13,7 @@ const ann = require('../../utils/announcement')
 const font = require('../../utils/font')
 const analytics = require('../../utils/analytics')
 const gpaUtil = require('../../utils/gpa')
+const selection = require('../../utils/course-selection')
 const creditUtil = require('../../utils/credit')
 const icsUtil = require('../../utils/ics')
 const auditCourseUtil = require('../../utils/audit-course')
@@ -235,11 +236,9 @@ Component({
       // 成绩数量(本地缓存, 供"信息行"展示)
       const gradesRes = storage.getCached('cached_grades')
       const grades = gradesRes && gradesRes.grades ? gradesRes.grades : []
-      const cetRes = storage.getCached('cached_cet_scores')
-      const cetScores = (cetRes && cetRes.success ? cetRes.scores : []) || []
-      const gradeCount = grades.length
+      const gradeCount = selection.collapseScoreEntriesByCourse(grades, 'highest').length
       const gpa = gradeCount
-        ? Number(gpaUtil.calcScholarshipGpa(grades, cetScores)).toFixed(2)
+        ? Number(gpaUtil.calcArchiveGpa(grades)).toFixed(2)
         : '--'
       const programme = (storage.getCached('cached_programme') || {}).courses || []
       let creditProgress = '--'

@@ -140,6 +140,8 @@ function service(overrides) {
   assert(wxml.includes('materialContact.wechat') && wxml.includes('materialContact.qq'), '复习资料应同时展示微信和 QQ')
   assert(wxml.includes('material-contact-bar') && wxml.includes('material-contact-account'), '资料列表页应提供简洁的共享联系方式')
   assert(!wxml.includes('无需打开资料即可复制') && !wxss.includes('.material-contact-panel'), '资料列表联系方式不应保留提示文案和卡片背景')
+  assert(wxml.includes('material-contact-action') && wxml.includes('已复制'), '联系方式复制入口应有明确按钮和成功反馈')
+  assert(wxss.includes('.material-contact-action.is-copied') && wxss.includes('.contact-action-copy.is-copied'), '复制成功后应使用统一状态样式')
   assert(!wxml.includes('selectedMaterial.collegeText') && !wxml.includes('selectedMaterial.majorText'), '资料详情顶部不应重复展示学院和专业摘要')
   assert(wxml.includes('selectedMaterial.college_tags') && wxml.includes('selectedMaterial.major_tags'), '资料详情正文应保留完整学院和专业标签')
   assert(wxml.includes('搜索学院') && wxml.includes('搜索专业'), '学院和专业标签应支持输入搜索')
@@ -291,6 +293,7 @@ function service(overrides) {
   await new Promise((resolve) => setTimeout(resolve, 0))
   instance.onCopyMaterialContact({ currentTarget: { dataset: { type: 'wechat' } } })
   assert.deepStrictEqual(clipboardCalls, ['material_wx'])
+  assert.strictEqual(instance.data.copiedMaterialContact, 'wechat')
 
   const materialDetail = deferred()
   materialDetailResponses.push(materialDetail)
@@ -305,7 +308,9 @@ function service(overrides) {
   assert.strictEqual(instance.data.selectedMaterial.name, '编译原理')
   instance.onCopyMaterialContact({ currentTarget: { dataset: { type: 'qq' } } })
   assert.deepStrictEqual(clipboardCalls, ['material_wx', '12345678'])
+  assert.strictEqual(instance.data.copiedMaterialContact, 'qq')
   instance.onCloseMaterialSheet()
+  assert.strictEqual(instance.data.copiedMaterialContact, '')
 
   const phoneService = service({
     category: 'operator',
@@ -336,11 +341,14 @@ function service(overrides) {
   assert.deepStrictEqual(instance.data.selectedService.contacts.map(item => item.label), ['微信号', 'QQ 号'])
   instance.onCopyContact({ currentTarget: { dataset: { type: 'qq' } } })
   assert.deepStrictEqual(clipboardCalls, ['material_wx', '12345678', '87654321'])
+  assert.strictEqual(instance.data.copiedServiceContact, 'qq')
   instance.onCopyContact({ currentTarget: { dataset: { type: 'wechat' } } })
   assert.deepStrictEqual(clipboardCalls, ['material_wx', '12345678', '87654321', 'njust_service'])
+  assert.strictEqual(instance.data.copiedServiceContact, 'wechat')
 
   instance.onCloseSheet()
   assert.strictEqual(instance.data.showSheet, false)
+  assert.strictEqual(instance.data.copiedServiceContact, '')
   assert(instance.events.some((event) => event.name === 'popupstate' && event.detail.open === false))
 
   console.log('Campus services frontend test passed [OK]')

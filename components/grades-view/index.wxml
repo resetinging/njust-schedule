@@ -58,7 +58,7 @@
         <view class="hero-top">
           <view class="hero-gpa-wrap">
             <text class="hero-gpa {{stats.gpaClass}}">{{stats.gpa}}</text>
-            <text class="hero-label">{{stats.mode === 'baoyan' ? '保研 GPA' : '综测 GPA'}}</text>
+            <text class="hero-label">{{stats.mode === 'baoyan' ? '保研 GPA（首次成绩）' : '档案 GPA（最高成绩）'}}</text>
           </view>
           <view class="refresh-action tap {{refreshing ? 'is-busy' : ''}}" bindtap="onRefreshGrades" aria-label="刷新成绩">
             <icon name="refresh" size="34" color="#3157D5" />
@@ -68,7 +68,7 @@
         <!-- 绩点算法切换 -->
         <view class="mode-seg hero-mode">
           <view class="mode-indicator {{stats.mode === 'baoyan' ? 'right' : ''}}"></view>
-          <text class="seg tap {{stats.mode === '' ? 'on' : ''}}" data-mode="" bindtap="onModeChange">综测</text>
+          <text class="seg tap {{stats.mode === '' ? 'on' : ''}}" data-mode="" bindtap="onModeChange">档案</text>
           <text class="seg tap {{stats.mode === 'baoyan' ? 'on' : ''}}" data-mode="baoyan" bindtap="onModeChange">保研</text>
         </view>
       </view>
@@ -132,8 +132,8 @@
 
         <!-- 课程列表 -->
         <block wx:if="{{!grp.folded}}">
-          <view class="grade-row" wx:for="{{grp.courses}}" wx:key="id" wx:for-item="c">
-            <view class="chk tap {{c.checked ? 'on' : ''}}" data-id="{{c.id}}" bindtap="onToggle">
+          <view class="grade-row" wx:for="{{grp.courses}}" wx:key="key" wx:for-item="c">
+            <view class="chk tap {{c.checked ? 'on' : ''}}" data-key="{{c.key}}" bindtap="onToggle">
               <text wx:if="{{c.checked}}">✓</text>
             </view>
             <view class="g-main">

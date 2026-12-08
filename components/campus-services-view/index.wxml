@@ -172,13 +172,17 @@
                 data-type="wechat" bindtap="onCopyMaterialContact" aria-label="复制资料微信号">
             <text class="material-contact-kind">微信</text>
             <text class="material-contact-account">{{materialContact.wechat}}</text>
-            <text class="material-contact-action">复制</text>
+            <view class="material-contact-action {{copiedMaterialContact === 'wechat' ? 'is-copied' : ''}}">
+              {{copiedMaterialContact === 'wechat' ? '已复制' : '复制'}}
+            </view>
           </view>
           <view class="material-contact-line tap" wx:if="{{materialContact.qq}}"
                 data-type="qq" bindtap="onCopyMaterialContact" aria-label="复制资料 QQ 号">
             <text class="material-contact-kind">QQ</text>
             <text class="material-contact-account">{{materialContact.qq}}</text>
-            <text class="material-contact-action">复制</text>
+            <view class="material-contact-action {{copiedMaterialContact === 'qq' ? 'is-copied' : ''}}">
+              {{copiedMaterialContact === 'qq' ? '已复制' : '复制'}}
+            </view>
           </view>
         </view>
 
@@ -322,7 +326,9 @@
                 <text class="contact-action-label">{{item.label}}</text>
                 <text class="contact-action-value">{{item.value}}</text>
               </view>
-              <text class="contact-action-copy">复制</text>
+              <view class="contact-action-copy {{copiedServiceContact === item.type ? 'is-copied' : ''}}">
+                {{copiedServiceContact === item.type ? '已复制' : '复制'}}
+              </view>
             </view>
           </view>
           <text class="contact-action-note" wx:if="{{selectedService.contact_note}}">{{selectedService.contact_note}}</text>
@@ -378,16 +384,20 @@
                 <text class="material-contact-label">微信号</text>
                 <text class="material-contact-value">{{materialContact.wechat}}</text>
               </view>
-              <view class="material-contact-copy tap" data-type="wechat"
-                    bindtap="onCopyMaterialContact">复制</view>
+              <view class="material-contact-copy tap {{copiedMaterialContact === 'wechat' ? 'is-copied' : ''}}"
+                    data-type="wechat" bindtap="onCopyMaterialContact">
+                {{copiedMaterialContact === 'wechat' ? '已复制' : '复制'}}
+              </view>
             </view>
             <view class="material-contact-row" wx:if="{{materialContact.qq}}">
               <view>
                 <text class="material-contact-label">QQ 号</text>
                 <text class="material-contact-value">{{materialContact.qq}}</text>
               </view>
-              <view class="material-contact-copy tap" data-type="qq"
-                    bindtap="onCopyMaterialContact">复制</view>
+              <view class="material-contact-copy tap {{copiedMaterialContact === 'qq' ? 'is-copied' : ''}}"
+                    data-type="qq" bindtap="onCopyMaterialContact">
+                {{copiedMaterialContact === 'qq' ? '已复制' : '复制'}}
+              </view>
             </view>
             <text class="material-contact-note" wx:if="{{materialContact.contact_note}}">{{materialContact.contact_note}}</text>
           </view>

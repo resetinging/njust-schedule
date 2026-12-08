@@ -2,6 +2,7 @@
  * GPA 计算工具 — 从服务端 gpa.py 移植到前端（方案 A）
  * NJUST 4.0 量表、学期/总 GPA、CET 折算、保研模式
  */
+const selection = require('./course-selection')
 
 // 非正式成绩状态（不参与绩点计算）
 const NON_GRADE_STATUS = ['缓考', '缺考', '免修', '作弊', '违纪', '取消', '旷考', '休学']
@@ -130,12 +131,18 @@ function calcScholarshipGpa(grades, cetScores) {
     const score = parseFloat(s && s.score) || 0
     return score >= 425 && cetToPercentage(score, s && s.type) > 0
   })
-  const list = (grades || []).filter(g => {
+  const list = selection.collapseScoreEntriesByCourse(grades || [], 'first').filter(g => {
     if (!isGpaCourse(g.course_nature)) return false
     if (hasCet && isEnglishCourse(g.course_name)) return false
     return (parseFloat(g.credit) || 0) > 0
   })
   return calcGpa(list, false)
+}
+
+/** 本科档案 GPA: 每门课程取历次最高成绩，学分只计一次，排除通识教育选修课 */
+function calcArchiveGpa(grades) {
+  const highest = selection.collapseScoreEntriesByCourse(grades || [], 'highest')
+  return calcGpa(highest, true)
 }
 
 /** 四六级总分 → 百分制折算(参考 App 公式: 总分/710×100, 无 60 下限;
@@ -159,7 +166,7 @@ function isEnglishCourse(courseName) {
  * 优先级: CET6 > CET4
  */
 function calcGpaBaoyan(grades, cetScores, gpaOnly) {
-  const list = grades || []
+  const list = selection.collapseScoreEntriesByCourse(grades || [], 'first')
   if (list.length === 0) return 0
 
   let cet4 = 0
@@ -195,6 +202,7 @@ module.exports = {
   scoreToPct,
   calcAvg,
   calcGpa,
+  calcArchiveGpa,
   calcScholarshipGpa,
   cetToPercentage,
   isEnglishCourse,

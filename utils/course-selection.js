@@ -73,11 +73,35 @@ function scoreRank(raw) {
 function courseKey(entry) {
   const code = String(entry && entry.course_code || '').trim()
   if (code) return 'code:' + code
-  return 'semester:' + String(entry && entry.semester || '').trim() +
-    '|name:' + normalizeCourseName(entry && entry.course_name)
+  return 'name:' + normalizeCourseName(entry && entry.course_name)
 }
 
-function collapseScoreEntriesByCourse(entries) {
+function attemptTypeRank(entry) {
+  const type = String(entry && entry.exam_type || '').trim()
+  if (/重修/.test(type)) return 2
+  if (/补考/.test(type)) return 1
+  return 0
+}
+
+function semesterRank(entry) {
+  const semester = String(entry && entry.semester || '').trim()
+  const academicYear = String(entry && entry.academic_year || '').trim()
+  const yearMatch = (academicYear || semester).match(/(20\d{2})/)
+  const year = yearMatch ? Number(yearMatch[1]) : 0
+  let term = 1
+  if (/春|第二|下|(?:^|-)2(?:学期)?$/.test(semester)) term = 2
+  return year * 10 + term
+}
+
+function compareAttempts(a, b) {
+  const semesterDiff = semesterRank(a) - semesterRank(b)
+  if (semesterDiff) return semesterDiff
+  const typeDiff = attemptTypeRank(a) - attemptTypeRank(b)
+  if (typeDiff) return typeDiff
+  return (Number(a && a.id) || 0) - (Number(b && b.id) || 0)
+}
+
+function collapseScoreEntriesByCourse(entries, strategy) {
   const groups = {}
   ;(entries || []).forEach(entry => {
     if (!entry || !String(entry.course_name || '').trim()) return
@@ -87,18 +111,22 @@ function collapseScoreEntriesByCourse(entries) {
   })
   return Object.keys(groups).map(key => {
     const records = groups[key].slice()
-    records.sort((a, b) => {
-      const diff = scoreRank(b.score) - scoreRank(a.score)
-      if (diff) return diff
-      return String(b.semester || '').localeCompare(String(a.semester || ''))
-    })
-    const best = records[0]
-    return Object.assign({}, best, {
+    if (strategy === 'first') {
+      records.sort(compareAttempts)
+    } else {
+      records.sort((a, b) => {
+        const diff = scoreRank(b.score) - scoreRank(a.score)
+        return diff || compareAttempts(a, b)
+      })
+    }
+    const selected = records[0]
+    return Object.assign({}, selected, {
       _key: key,
-      _normalizedName: normalizeCourseName(best.course_name),
-      _passed: isPassedScore(best.score),
-      _credit: Number(best.credit) || 0,
-      recordCount: records.length
+      _normalizedName: normalizeCourseName(selected.course_name),
+      _passed: isPassedScore(selected.score),
+      _credit: Number(selected.credit) || 0,
+      recordCount: records.length,
+      selectionStrategy: strategy === 'first' ? 'first' : 'highest'
     })
   })
 }
@@ -229,6 +257,8 @@ module.exports = {
   normalizeCourseName,
   parseScoreNumber,
   isPassedScore,
+  compareAttempts,
+  courseKey,
   collapseScoreEntriesByCourse,
   buildCourseSelectionSummary
 }

@@ -509,9 +509,27 @@
 
 .material-contact-action {
   flex: none;
+  min-width: 96rpx;
+  height: 52rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 18rpx;
+  box-sizing: border-box;
   color: var(--primary-strong);
+  background: var(--primary-soft);
+  border: 1rpx solid var(--primary-line);
+  border-radius: var(--radius-pill);
   font-size: 22rpx;
   font-weight: 600;
+}
+
+.material-contact-action.is-copied,
+.material-contact-copy.is-copied,
+.contact-action-copy.is-copied {
+  color: var(--success);
+  background: var(--success-soft);
+  border-color: rgba(36, 121, 75, 0.22);
 }
 
 .material-list {
@@ -671,8 +689,16 @@
   padding: 0 var(--space-md);
   color: var(--primary);
   background: var(--primary-soft);
+  border: 1rpx solid var(--primary-line);
   border-radius: var(--radius-pill);
   font-size: var(--fs-sub);
+  font-weight: 600;
+}
+
+.material-contact-copy:active,
+.material-contact-action:active,
+.contact-action-copy:active {
+  opacity: 0.72;
 }
 
 .material-contact-note {
@@ -1064,9 +1090,17 @@
 
 .contact-action-copy {
   flex: none;
-  padding-left: 12rpx;
-  border-left: 1rpx solid rgba(49, 95, 134, .16);
+  min-width: 92rpx;
+  min-height: 52rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16rpx;
+  box-sizing: border-box;
   color: currentColor;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1rpx solid rgba(49, 95, 134, 0.18);
+  border-radius: var(--radius-pill);
   font-size: 22rpx;
   font-weight: 700;
 }

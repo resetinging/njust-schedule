@@ -9,6 +9,7 @@
 const api = require('../../utils/api')
 const storage = require('../../utils/storage')
 const gpaUtil = require('../../utils/gpa')
+const selection = require('../../utils/course-selection')
 const subUtil = require('../../utils/subscribe')
 const analytics = require('../../utils/analytics')
 
@@ -207,15 +208,8 @@ Component({
       const cetRes = storage.getCached('cached_cet_scores')
       this._cetRaw = (cetRes && cetRes.success ? cetRes.scores : []) || []
       this._mode = storage.get('gpa_mode', '')
-      // 勾选状态保留: 仅对新增课程初始化默认值(切换 Tab 不重置用户勾选)
-      const hasCet = _hasCet(gpaUtil, this._cetRaw)
+      // 勾选按课程而非单次考试保存；切换 Tab 时保留用户选择
       if (!this._checked) this._checked = {}
-      for (const g of this._allGrades) {
-        if (this._checked[g.id] === undefined) {
-          // 默认不勾: 通识教育选修课; 有 CET 折算时英语课(由 CET 折算替代)
-          this._checked[g.id] = !(_isNonGpa(g) || (hasCet && gpaUtil.isEnglishCourse(g.course_name)))
-        }
-      }
       this._render()
       this.setData({ loading: false, empty: false })
     },
@@ -240,12 +234,7 @@ Component({
         this._allGrades = res.grades || []
         this._cetRaw = (cetRes && cetRes.success ? cetRes.scores : []) || []
         this._mode = storage.get('gpa_mode', '')
-        // 默认勾选: 通识教育选修课不勾选; 有 CET 折算时英语课不勾
-        const hasCet = _hasCet(gpaUtil, this._cetRaw)
         this._checked = {}
-        for (const g of this._allGrades) {
-          this._checked[g.id] = !(_isNonGpa(g) || (hasCet && gpaUtil.isEnglishCourse(g.course_name)))
-        }
         this._render()
         storage.setCached('cached_grades', res)
         storage.setCached('cached_cet_scores', cetRes || {})
@@ -258,14 +247,23 @@ Component({
     // ============================================================
     // 计算与渲染
     // ============================================================
-    _checkedList() {
-      return this._allGrades.filter(g => this._checked[g.id] !== false)
+    _checkedList(courses) {
+      return courses.filter(g => this._checked[g._key] !== false)
     },
 
     _render() {
-      const all = this._allGrades
-      const checked = this._checkedList().filter(g => _num(g.credit) > 0)
       const isBaoyan = this._mode === 'baoyan'
+      const strategy = isBaoyan ? 'first' : 'highest'
+      const all = selection.collapseScoreEntriesByCourse(this._allGrades || [], strategy)
+      const hasCet = _hasCet(gpaUtil, this._cetRaw)
+      const excludeEnglishForCet = isBaoyan && hasCet
+      if (!this._checked) this._checked = {}
+      all.forEach(g => {
+        if (this._checked[g._key] === undefined) {
+          this._checked[g._key] = !(_isNonGpa(g) || (excludeEnglishForCet && gpaUtil.isEnglishCourse(g.course_name)))
+        }
+      })
+      const checked = this._checkedList(all).filter(g => _num(g.credit) > 0)
 
       // --- 统计 ---
       // 有效计算列表: 保研模式 = 排除英语课 + CET 折算条目(8学分, 参考 App 口径);
@@ -290,7 +288,7 @@ Component({
           }])
         }
       }
-      const totalCredits = calcList.reduce((s, g) => s + _num(g.credit), 0)
+      const totalCredits = checked.reduce((s, g) => s + _num(g.credit), 0)
       // 平均分: 学分加权(等级制折算百分制参与, 与参考 App 口径一致)
       const avg = gpaUtil.calcAvg(calcList)
       const gpaV = gpaUtil.calcGpa(calcList, false)
@@ -325,7 +323,7 @@ Component({
       const semKeys = Object.keys(groups).sort((a, b) => b.localeCompare(a))
       const semGroups = semKeys.map(sem => {
         const gs = groups[sem].slice().sort((a, b) => (a.course_name || '').localeCompare(b.course_name || ''))
-        const semChecked = gs.filter(g => this._checked[g.id] !== false)
+        const semChecked = gs.filter(g => this._checked[g._key] !== false)
         // 每学期均分: 学分加权(等级折算, 与总平均分口径一致)
         const semAvg = gpaUtil.calcAvg(semChecked)
         // 每学期绩点: 始终用普通 GPA(与桌面端 calcSemesterGpas 一致;
@@ -344,11 +342,15 @@ Component({
           folded: this._folded && this._folded[sem] === true,
           courses: gs.map(g => {
             const gp = _gpOf(g)
+            const attempt = String(g.exam_type || '').trim()
+            const strategyLabel = strategy === 'first' ? '首次成绩' : '最高成绩'
+            const recordLabel = g.recordCount > 1 ? ' · 共 ' + g.recordCount + ' 次' : ''
             return {
-              id: g.id,
+              key: g._key,
               name: g.course_name,
-              checked: this._checked[g.id] !== false,
-              meta: '绩点 ' + (gp < 0 ? '-' : gp.toFixed(1)) +
+              checked: this._checked[g._key] !== false,
+              meta: strategyLabel + (attempt ? '（' + attempt + '）' : '') + recordLabel +
+                ' · 绩点 ' + (gp < 0 ? '-' : gp.toFixed(1)) +
                 ' · ' + (_num(g.credit) || '-') + ' 学分',
               score: String(g.score)
             }
@@ -378,9 +380,9 @@ Component({
     // 交互
     // ============================================================
     onToggle(e) {
-      const id = e.currentTarget.dataset.id
-      if (id === undefined || this._checked[id] === undefined) return
-      this._checked[id] = !this._checked[id]
+      const key = e.currentTarget.dataset.key
+      if (!key) return
+      this._checked[key] = this._checked[key] === false
       this._render()
     },
 
@@ -396,6 +398,7 @@ Component({
       const mode = e.currentTarget.dataset.mode
       this._mode = mode
       storage.set('gpa_mode', mode)
+      this._checked = {}
       this._render()
     },
 
